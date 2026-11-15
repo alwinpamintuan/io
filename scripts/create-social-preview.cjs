@@ -9,10 +9,11 @@ const { startStaticServer, launchBrowser } = require('./static-browser.cjs');
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
     await page.goto(server.url + '/');
     await page.waitForFunction(() => document.querySelector('#status').textContent === 'Choose a device to test.');
-    await page.addStyleTag({ content: '.site-info, #view-label, .device-navigation { display: none; }' });
+    await page.addStyleTag({ content: '.site-info, #view-label, .overview-link, .device-navigation, .overview-hint { display: none; } :root { --footer-space: 0px; }' });
     await page.evaluate(() => {
+      window.dispatchEvent(new Event('resize')); // Reframe after removing the UI's reserved space.
       const label = document.createElement('p'); label.textContent = 'Peripheral Tester';
-      label.style.cssText = 'position:absolute;left:28px;bottom:18px;margin:0;font-size:13px;color:#5d5d58';
+      label.style.cssText = 'position:absolute;left:28px;bottom:18px;margin:0;font-size:13px;color:#4d5662';
       document.querySelector('#app').append(label);
     });
     await page.waitForTimeout(400);
