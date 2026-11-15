@@ -58,6 +58,10 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await page.getByRole('button', { name: 'red pattern', exact: true }).click();
     assert.equal(await picker.getAttribute('aria-expanded'), 'false');
     assert.equal(await page.locator('.pattern-options button[data-value=red]').getAttribute('aria-pressed'), 'true');
+    const nextPattern = page.getByRole('button', { name: 'Next pattern', exact: true });
+    await nextPattern.focus(); await page.getByRole('tooltip').waitFor({ state: 'visible' });
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getByRole('tooltip').isVisible(), false, 'Activation dismisses keyboard help');
     await picker.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End'); await page.keyboard.press('Enter');
     assert.equal(await page.locator('.pattern-options button[data-value=timing]').getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();

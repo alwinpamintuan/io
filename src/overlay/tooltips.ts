@@ -44,6 +44,7 @@ export function installTooltips(): () => void {
   const up = () => { clearTimeout(hold); };
   const click = (event: MouseEvent) => {
     if (suppressed && suppressed.contains(event.target as Node)) { event.preventDefault(); event.stopImmediatePropagation(); }
+    else hide();
     suppressed = null;
   };
   const menu = (event: Event) => { if (suppressed && suppressed.contains(event.target as Node)) event.preventDefault(); };
