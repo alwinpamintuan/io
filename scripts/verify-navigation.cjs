@@ -25,7 +25,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
       assert.equal(await page.locator('.site-info').getAttribute('open'), null);
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 900);
       assert.equal(await page.evaluate(() => window.captureRequests), 0);
-      if (slug === 'refresh-rate-test') assert.equal(await page.getByRole('button', { name: 'timing pattern', exact: true }).getAttribute('aria-pressed'), 'true');
+      if (slug === 'refresh-rate-test') assert.equal(await page.locator('.pattern-options button[data-value="timing"]').getAttribute('aria-pressed'), 'true');
     }
     const nojs = await browser.newPage({ javaScriptEnabled: false });
     await nojs.goto(server.url + '/io/');
@@ -50,9 +50,9 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await page.goto(server.url + '/io/#unknown'); await ready(page, null); assert.ok(page.url().endsWith('/io/'));
     await page.goto(server.url + '/io/refresh-rate-test/'); await ready(page, 'monitor');
     await page.locator('.site-info summary').click(); await page.locator('.test-guide').getByRole('link', { name: 'Monitor Test', exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'white pattern', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.pattern-options button[data-value="white"]').getAttribute('aria-pressed'), 'true');
     await page.goBack();
-    assert.equal(await page.getByRole('button', { name: 'timing pattern', exact: true }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.pattern-options button[data-value="timing"]').getAttribute('aria-pressed'), 'true');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.site-info summary').click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -66,8 +66,8 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
       HTMLCanvasElement.prototype.getContext = function (type, ...args) { return type.startsWith('webgl') ? null : getContext.call(this, type, ...args); };
     });
     await fallback.goto(server.url + '/io/refresh-rate-test/');
-    await fallback.getByRole('button', { name: 'timing pattern', exact: true }).waitFor();
-    assert.equal(await fallback.getByRole('button', { name: 'timing pattern', exact: true }).getAttribute('aria-pressed'), 'true');
+    await fallback.getByRole('button', { name: 'Monitor test pattern', exact: true }).waitFor();
+    assert.equal(await fallback.locator('.pattern-options button[data-value="timing"]').getAttribute('aria-pressed'), 'true');
     await fallback.locator('.overview-link').click();
     assert.ok(fallback.url().endsWith('/io/'));
     await fallback.close();

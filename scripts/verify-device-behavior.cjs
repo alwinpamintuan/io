@@ -48,7 +48,7 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
     await page.keyboard.press('a');
     await text(metrics, 'KeyA');
     await page.keyboard.press('Escape');
-    await text(page.locator('#view-label'), 'keyboard', true);
+    assert.ok(new URL(page.url()).pathname.endsWith('/keyboard-test/'));
     await route('mouse');
     await page.locator('#scene').dispatchEvent('pointerdown', { pointerType: 'mouse', button: 0, buttons: 1 });
     await text(metrics, 'Left down');
@@ -60,10 +60,11 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
     await text(metrics, '0 detected');
 
     await route('monitor');
-    const pattern = name => page.getByRole('button', { name: `${name} pattern`, exact: true });
+    const pattern = name => page.locator(`.pattern-options button[data-value="${name}"]`);
     assert.equal(await pattern('white').getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Next pattern', exact: true }).click();
     assert.equal(await pattern('black').getAttribute('aria-pressed'), 'true');
+    await page.getByRole('button', { name: 'Monitor test pattern', exact: true }).click();
     await pattern('motion').click();
     await page.getByRole('button', { name: 'Pause motion', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Resume motion', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -116,13 +117,17 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
     await enabled(page.getByRole('button', { name: 'Start microphone', exact: true }), true);
 
     // The accessible fallback must expose usable testers, without scene inspection hooks.
-    await page.goto(`${base}/?debugFallback`);
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) { return type.startsWith('webgl') ? null : getContext.call(this, type, ...args); };
+    });
+    await page.goto(`${base}/`);
     await page.getByRole('button', { name: 'Test keyboard', exact: true }).click();
     await page.locator('#scene').focus();
     await page.keyboard.press('s');
     await text(metrics, 'KeyS');
     await page.getByRole('link', { name: 'Return to workstation overview', exact: true }).click();
-    await text(page.locator('#view-label'), 'overview', true);
+    assert.equal(new URL(page.url()).pathname, new URL(base).pathname.replace(/\/$/, '') + '/');
     assert.deepEqual(errors, [], 'No browser page errors');
     console.log('Verified device controls, observations, media lifecycle, navigation, and fallback.');
   } finally { await browser.close(); }

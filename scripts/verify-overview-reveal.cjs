@@ -13,7 +13,7 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/?debugMotion`); await page.addStyleTag({content:'.motion-debug{display:none!important}'});
   await page.waitForTimeout(500);
-  const idle=async()=>{await page.evaluate(()=>{document.activeElement.blur();location.hash='';});await page.mouse.move(5,5);await page.waitForFunction(()=>document.querySelector('#status').textContent==='Choose a device to test.');await page.waitForTimeout(200);};
+  const idle=async()=>{if(await page.locator('.overview-link').isVisible())await page.locator('.overview-link').click();await page.evaluate(()=>document.activeElement.blur());await page.mouse.move(5,5);await page.waitForFunction(()=>document.querySelector('#status').textContent==='Choose a device to test.');await page.waitForTimeout(200);};
   const target=async id=>page.evaluate(id=>{
    const scene=ioInspection.scene,b=scene.overviewBounds(id);
    for(let y=b.top;y<b.bottom;y+=3)for(let x=b.left;x<b.right;x+=3)if(scene.pick(x,y)===id)return{x,y};
@@ -28,13 +28,13 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
    check(`${id}: pointer travel preserves label`,await page.locator('.overview-label').isVisible());
    await page.locator('.overview-label').click();
    await page.waitForFunction(id=>document.querySelector('#status').textContent===`${id} ready.`,id);
-   check(`${id}: label activation routes`,await page.evaluate(id=>location.hash===`#${id}`,id));
+   check(`${id}: label activation routes`,await page.evaluate(id=>ioInspection.inputs.activeDevice===id,id));
    check(`${id}: annotations hidden in focus`,await page.locator('.overview-field').isHidden()&&await page.locator('.overview-label').isHidden());
   }
   for(const [width,height] of [[1440,900],[700,900],[390,640]]) {
    await idle();await page.setViewportSize({width,height});await page.waitForTimeout(200);
    for(const id of ['monitor','controller','mouse','camera','keyboard','audio','microphone']) {
-    const button=page.locator('.device-navigation button').filter({hasText:new RegExp(`^${id==='camera'?'Webcam':id}$`,'i')});
+    const button=page.getByRole('button',{name:`Test ${id}`,exact:true});
     await button.focus();await page.waitForTimeout(180);
     check(`${width}/${id}: focus reveals`,await page.locator('.overview-label').isVisible());
     check(`${width}/${id}: bounded and clear label`,await page.locator('.overview-label').evaluate(el=>{
@@ -42,19 +42,19 @@ const base = process.env.IO_BASE_URL || 'http://127.0.0.1:5173';
      return a.left>=0&&a.right<=innerWidth&&a.top>=0&&a.bottom<=innerHeight&&ids.every(id=>{const b=ioInspection.scene.overviewBounds(id);return !b.visible||a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom;});
     }));
    }
-   await page.keyboard.press('Enter');await page.waitForFunction(()=>location.hash==='#microphone');
+   await page.keyboard.press('Enter');await page.waitForFunction(()=>ioInspection.inputs.activeDevice==='microphone');
   }
   await idle();await page.setViewportSize({width:1440,height:900});
-  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('.device-navigation button').filter({hasText:/^monitor$/i}).focus();await page.waitForTimeout(200);
-  await page.keyboard.press('Space');await page.waitForFunction(()=>location.hash==='#monitor');
+  await page.emulateMedia({reducedMotion:'reduce'});await page.getByRole('button',{name:'Test monitor',exact:true}).focus();await page.waitForTimeout(200);
+  await page.keyboard.press('Space');await page.waitForFunction(()=>ioInspection.inputs.activeDevice==='monitor');
   await idle();await page.goto(`${base}/?debugMotion&debugHide=camera,controller`);await page.waitForTimeout(300);
-  await page.locator('.device-navigation button').filter({hasText:/^controller$/i}).focus();await page.waitForTimeout(150);
+  await page.getByRole('button',{name:'Test controller',exact:true}).focus();await page.waitForTimeout(150);
   check('omitted device has no false annotation',await page.locator('.overview-label').isHidden());
   const touch=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
   touch.on('pageerror',e=>errors.push(e.message));
   await touch.goto(`${base}/?debugMotion`);await touch.waitForTimeout(350);
   const p=await touch.evaluate(()=>{const s=ioInspection.scene,b=s.overviewBounds('monitor');for(let y=b.top;y<b.bottom;y+=3)for(let x=b.left;x<b.right;x+=3)if(s.pick(x,y)==='monitor')return{x,y};});
-  await touch.touchscreen.tap(p.x,p.y);await touch.waitForFunction(()=>location.hash==='#monitor');check('touch single tap activates',true);
+  await touch.touchscreen.tap(p.x,p.y);await touch.waitForFunction(()=>ioInspection.inputs.activeDevice==='monitor');check('touch single tap activates',true);
   check('no page errors',errors.length===0);
   console.log(`Verified ${checks} overview interaction assertions.`);
  } finally {await browser.close();}
