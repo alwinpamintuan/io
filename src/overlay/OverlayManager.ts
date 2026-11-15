@@ -20,7 +20,6 @@ export class OverlayManager {
   private readonly cameraGuides = document.createElement('div');
   private video: HTMLVideoElement | null = null;
   private mirror = false;
-  private readonly drafting = document.createElement('div');
   private readonly indexed = document.createElement('div');
   private indexedSignature = '';
   readonly overviewField: OverviewField | null;
@@ -34,9 +33,7 @@ export class OverlayManager {
     this.previewStatus.className = 'preview-status'; this.preview.append(this.previewStatus);
     this.cameraGuides.className = 'camera-guides'; this.cameraGuides.ariaHidden = 'true'; this.cameraGuides.hidden = true; this.preview.append(this.cameraGuides);
     this.indexed.className = 'indexed-controls'; this.indexed.hidden = true; this.indexed.tabIndex = 0; this.indexed.setAttribute('role', 'group'); this.indexed.ariaLabel = 'Browser indexed controller observations';
-    this.message.setAttribute('role', 'status'); this.root.append(this.preview, this.metrics, this.indexed, this.controls, this.message); parent.append(this.root);
-    this.drafting.className='drafting-marks'; this.drafting.ariaHidden='true'; parent.append(this.drafting);
-    for(let i=0;i<4;i++) { const mark=document.createElement('span');mark.className=`registration corner-${i}`;this.drafting.append(mark);const corner=mark.cloneNode() as HTMLElement;this.preview.append(corner); }
+    this.message.setAttribute('role', 'status'); this.root.append(this.metrics, this.indexed, this.controls, this.message); parent.append(this.preview, this.root);
     this.connector.classList.add('annotation-connector'); this.connector.setAttribute('aria-hidden', 'true');
     this.connector.append(this.path); this.connector.style.display = 'none'; parent.append(this.connector);
     this.live.className = 'sr-only'; this.live.setAttribute('role', 'status'); parent.append(this.live);
@@ -50,11 +47,9 @@ export class OverlayManager {
     this.device = state.mode === 'focus' && (state.phase === 'active' || this.entering) ? state.device : null;
     this.controls.inert = this.entering;
     if (previous !== this.device) { this.controls.replaceChildren(); this.metrics.textContent = ''; this.message.textContent = ''; }
-    this.root.classList.toggle('camera-instrument', this.device === 'camera');
     this.root.dataset.device = this.device ?? ''; this.root.style.width='';
     this.preview.hidden = this.device !== 'camera';
     this.indexed.hidden = this.device !== 'controller' || !this.indexed.childElementCount;
-    this.drafting.hidden = state.mode === 'focus' && state.device === 'monitor';
     this.root.hidden = !this.device;
     this.connector.style.display = this.device ? '' : 'none';
     if (!this.device) { this.metrics.textContent = ''; this.controls.replaceChildren(); this.message.textContent = ''; }
@@ -95,39 +90,20 @@ export class OverlayManager {
     this.root.hidden = this.entering && progress < 0.7;
     this.root.style.opacity = String(this.entering ? Math.min(1, Math.max(0, (progress - 0.7) / 0.25)) : 1);
     this.root.style.pointerEvents = this.entering ? 'none' : '';
-    const anchor = this.scene.anchor(this.device);
-    // Line begins at the projected device anchor; text occupies adjoining negative space.
-    if(this.device==='camera') this.root.style.width=`${Math.min(window.innerWidth>=600 ? window.innerWidth*.36 : window.innerWidth-48,480)}px`;
-    const width = this.root.offsetWidth || 290;
-    const bounds = this.scene.focusBounds?.(this.device);
-    const height=this.root.offsetHeight;
-    const w=window.innerWidth,h=window.innerHeight;
-    let x=anchor.x+40,y=anchor.y+40;
-    const camera=this.device==='camera';
-    if(camera) {
-      x=w>=600 ? (bounds?.right ?? anchor.x)+28 : 24;
-      y=w>=600 ? anchor.y-this.preview.offsetHeight/2 : (bounds?.bottom ?? anchor.y)+28;
-    } else if(w>=800) {
-      if(this.device==='keyboard') {x=32;y=h-height-28;}
-      if(this.device==='mouse') {x=w*.68;y=h*.2;}
-      if(this.device==='controller') {x=w*.67;y=h*.68;}
-      if(this.device==='audio') {x=w*.49;y=h*.75;}
-      if(this.device==='microphone') {x=w*.61;y=h*.52;}
-      if(this.device==='monitor') {x=32;y=h-height-24;}
-    } else if(bounds) {x=24;y=bounds.bottom+24;}
-    x=Math.min(w-width-24,Math.max(24,x));y=Math.min(h-height-24,Math.max(90,y));
-    if(this.device==='monitor'&&this.scene.screenBounds&&w>=800) {
-      const screen=this.scene.screenBounds();
-      this.metrics.style.bottom='auto';this.metrics.style.right='auto';
-      this.metrics.style.left=`${screen.right-x-this.metrics.offsetWidth-16}px`;
-      this.metrics.style.top=`${screen.top-y+16}px`;
-    }
-    this.root.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    this.root.style.setProperty('--anchor-offset', `${Math.round(anchor.x - x)}px`);
-    const edge=camera&&w<600?x+width:x;
-    const elbow=camera&&w<600?edge+12:edge-12;
-    this.path.setAttribute('d', `M${anchor.x},${anchor.y} H${elbow} V${y+this.preview.offsetHeight/2} H${edge}`);
-    this.connector.style.visibility = camera && anchor.visible && !this.root.hidden ? 'visible' : 'hidden';
+    this.preview.hidden = this.device !== 'camera' || this.root.hidden;
+    this.connector.style.visibility = 'hidden';
+    if (this.device !== 'camera' || this.root.hidden) return;
+    const anchor = this.scene.anchor(this.device), bounds = this.scene.focusBounds?.(this.device);
+    const w = window.innerWidth, h = window.innerHeight;
+    const width = Math.min(w >= 900 ? w * .34 : 310, w - 48, 440);
+    this.preview.style.width = `${width}px`;
+    const x = w >= 900 ? Math.min(w - width - 24, (bounds?.right ?? anchor.x) + 28) : (w - width) / 2;
+    const bottom = this.root.getBoundingClientRect().top - 20;
+    const y = Math.max(90, Math.min(bottom - this.preview.offsetHeight, w >= 900 ? anchor.y - this.preview.offsetHeight / 2 : (bounds?.bottom ?? anchor.y) + 20));
+    this.preview.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    this.preview.style.opacity = this.root.style.opacity;
+    this.path.setAttribute('d', `M${anchor.x},${anchor.y} H${x - 12} V${y + this.preview.offsetHeight / 2} H${x}`);
+    this.connector.style.visibility = anchor.visible && y + this.preview.offsetHeight < h ? 'visible' : 'hidden';
   }
-  dispose(): void { this.overviewField?.dispose(); this.video?.remove(); this.root.remove(); this.connector.remove(); this.live.remove(); this.drafting.remove(); }
+  dispose(): void { this.overviewField?.dispose(); this.video?.remove(); this.preview.remove(); this.root.remove(); this.connector.remove(); this.live.remove(); }
 }

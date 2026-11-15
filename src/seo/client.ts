@@ -22,7 +22,8 @@ export function connectSeo(router: AppRouter): () => void {
     guide.scrollTop = 0;
     document.querySelector('#view-label')!.textContent = device === 'camera' ? 'webcam' : device === 'audio' ? 'speaker' : device ?? 'overview';
     const home = document.querySelector<HTMLAnchorElement>('.overview-link')!;
-    home.hidden = device === null;
+    home.hidden = false;
+    if (device === null) home.setAttribute('aria-current', 'page'); else home.removeAttribute('aria-current');
     home.href = pagePath(HOME_PAGE, router.base);
     home.search = location.search;
   });

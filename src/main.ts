@@ -11,6 +11,9 @@ import { DeviceInputManager } from './input/DeviceInputManager';
 import { OverlayManager } from './overlay/OverlayManager';
 import { createMotionDebug } from './app/debugPanel';
 import { startFallback } from './app/fallback';
+import { designDeviceButton, updateDockSelection } from './overlay/controls';
+import { icon, explain } from './overlay/icons';
+import { installTooltips } from './overlay/tooltips';
 
 const router = new AppRouter(window);
 
@@ -43,12 +46,12 @@ function startApplication(): () => void {
   };
   const dismiss = (): void => { clearTimeout(dismissal); dismissal = setTimeout(() => reveal(null), 120); };
   overlay.overviewField?.setInteraction({ enter: reveal, leave: dismiss, activate: id => router.navigate(id) });
-  const buttons = DEVICE_IDS.map((id) => {
-    const button = document.createElement('button'); button.type = 'button'; button.textContent = id === 'camera' ? 'Webcam' : id;
-    button.ariaLabel = `Test ${id}`; button.addEventListener('click', () => router.navigate(id));
+  DEVICE_IDS.forEach((id) => {
+    const button = document.createElement('button'); button.type = 'button'; designDeviceButton(button, id);
+    button.addEventListener('click', () => router.navigate(id));
     button.addEventListener('focus', () => { focused = id; reveal(id); }); button.addEventListener('blur', () => { focused = null; dismiss(); });
     button.addEventListener('pointerenter', () => reveal(id)); button.addEventListener('pointerleave', dismiss);
-    nav.append(button); return { id, button };
+    nav.append(button);
   });
   document.querySelector('#app')!.append(nav);
   const pointerMove = (event: PointerEvent): void => {
@@ -76,8 +79,8 @@ function startApplication(): () => void {
     clearTimeout(dismissal); focused = null; reveal(null);
     inputs.setState(state);
     scene.applyState(state, dispatch);
-    for (const { id, button } of buttons) button.setAttribute('aria-pressed', String(state.mode === 'focus' && state.device === id));
-    nav.hidden = state.mode !== 'overview';
+    updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
+    document.querySelector<HTMLElement>('#app')!.dataset.view = state.mode === 'overview' ? 'overview' : state.device;
     status.textContent = state.mode === 'overview'
       ? 'Choose a device to test.'
       : `${state.device} ${state.phase === 'active' ? 'ready' : state.phase}.`;
@@ -85,7 +88,11 @@ function startApplication(): () => void {
   scene.applyState(store.getState(), dispatch);
   status.textContent = 'Choose a device to test.';
 
-  const resize = (): void => scene.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+  const resize = (): void => {
+    scene.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio,
+      Number.parseFloat(getComputedStyle(canvas).getPropertyValue('--footer-space')) || 0);
+    const state = store.getState(); updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
+  };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   window.addEventListener('resize', resize);
@@ -146,6 +153,11 @@ function startApplication(): () => void {
   return dispose;
 }
 
+const home = document.querySelector<HTMLAnchorElement>('.overview-link')!;
+home.replaceChildren(icon('house')); explain(home, 'Return to the workbench');
+const info = document.querySelector<HTMLElement>('.site-info summary')!;
+info.ariaLabel = 'About this test'; info.replaceChildren(icon('info')); explain(info, 'Test instructions and privacy');
+const disconnectTooltips = installTooltips();
 const disconnectSeo = connectSeo(router);
 const dispose = startApplication();
-if (import.meta.hot) import.meta.hot.dispose(() => { dispose(); disconnectSeo(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { dispose(); disconnectSeo(); disconnectTooltips(); });

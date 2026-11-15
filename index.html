@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f4f4f0" />
+    <meta name="theme-color" content="#e4e7eb" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 24'%3E%3Cpath d='M4 3v18' fill='none' stroke='%230a0a0a' stroke-width='2'/%3E%3Ccircle cx='21' cy='12' r='9' fill='none' stroke='%230a0a0a' stroke-width='2'/%3E%3C/svg%3E" />
     <!-- io:metadata:start --><!-- io:metadata:end -->
   </head>
   <body>
-    <main id="app" aria-label="IO workstation">
+    <main id="app" aria-label="IO workstation" data-view="overview">
       <canvas id="scene" role="img" aria-label="Interactive workstation illustration"></canvas>
       <header class="view-header">
       <span class="io-mark" role="img" aria-label="IO">
@@ -18,9 +18,10 @@
         </svg>
       </span>
       <span id="view-label">overview</span>
-      <a class="overview-link" data-io-route href="./" aria-label="Return to workstation overview" hidden>←</a>
+      <a class="overview-link" data-io-route href="./" aria-label="Return to workstation overview">←</a>
       </header>
       <p id="status" class="sr-only" role="status" aria-live="polite"></p>
+      <p class="overview-hint">Choose a device. Hover or hold an icon for help.</p>
       <details class="site-info">
         <summary>Info</summary>
         <section class="test-guide" aria-labelledby="test-guide-title"><!-- io:guide:start --><!-- io:guide:end --></section>

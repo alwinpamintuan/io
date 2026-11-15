@@ -42,6 +42,8 @@ export class DeviceInputManager {
   private hapticButton: HTMLButtonElement | null = null;
   private cameraStart: HTMLButtonElement | null = null;
   private microphoneStart: HTMLButtonElement | null = null;
+  private cameraStop: HTMLButtonElement | null = null;
+  private microphoneStop: HTMLButtonElement | null = null;
   private fullscreenError: string | null = null;
   constructor(private readonly canvas: HTMLCanvasElement, private readonly scene: DeviceScene, private readonly overlay: OverlayManager) {
     this.keyboard = new KeyboardAdapter(window, canvas);
@@ -107,12 +109,13 @@ export class DeviceInputManager {
       const mirror = this.overlay.button('Mirror', () => { const enabled = mirror.getAttribute('aria-pressed') !== 'true'; mirror.setAttribute('aria-pressed', String(enabled)); this.overlay.setMirror(enabled); }); mirror.setAttribute('aria-pressed', 'false');
       this.overlay.camera(this.camera.snapshot());
       this.cameraStart = this.overlay.button('Start camera', () => { void this.camera.start(); });
-      this.overlay.button('Stop', () => this.camera.stop(), 'Stop camera');
+      this.cameraStop = this.overlay.button('Stop', () => this.camera.stop(), 'Stop camera'); this.cameraStop.disabled = true;
     } else if (next === 'controller') {
       this.scene.controllerStyle('Neutral');
       const legends = this.select('Controller legend style', LEGEND_STYLES);
       legends.addEventListener('change', () => this.scene.controllerStyle(legends.value as LegendStyle));
       this.controllerSelect = this.select('Connected controller', []);
+      this.controllerSelect.hidden = true;
       this.controllerSelect.addEventListener('change', () => this.controller.select(Number(this.controllerSelect!.value)));
       this.hapticButton = this.overlay.button('Haptics', () => { void this.controller.vibrate().then((ok) => {
         if (this.active === 'controller') this.overlay.announce(ok ? 'Haptic pulse sent.' : 'Haptics are unavailable for this controller.');
@@ -124,7 +127,7 @@ export class DeviceInputManager {
     } else if (next === 'microphone') {
       this.mediaSelect = this.mediaInput((id) => { void this.microphone.select(id); });
       this.microphoneStart = this.overlay.button('Start microphone', () => { void this.microphone.start(); });
-      this.overlay.button('Stop', () => this.microphone.stop(), 'Stop microphone');
+      this.microphoneStop = this.overlay.button('Stop', () => this.microphone.stop(), 'Stop microphone'); this.microphoneStop.disabled = true;
     }
     syncChoices(this.overlay.controls);
   }
@@ -220,6 +223,7 @@ export class DeviceInputManager {
       this.overlay.setMessage(captureText(value.state, 'Preview stays on this device. Select Start camera to allow access.'), !['idle','requesting','live'].includes(value.state));
       this.updateMediaInputs(this.camera.inputs);
       if (this.cameraStart) this.cameraStart.disabled = value.state === 'requesting' || value.state === 'live';
+      if (this.cameraStop) this.cameraStop.disabled = value.state !== 'requesting' && value.state !== 'live';
     } else if (this.active === 'controller') {
       const value = this.controller.snapshot(); const pads = this.controller.available();
       if (this.controllerSelect) {
@@ -246,6 +250,7 @@ stick offset ${Math.hypot(value.axes[0]!, value.axes[1]!).toFixed(3)} / ${Math.h
       output.textContent = value.state === 'live' ? `${value.amplitude.toFixed(3)} RMS · digital amplitude` : 'Microphone';
       this.overlay.setMessage(captureText(value.state, 'Access not requested. Start to allow local input; no monitoring or recording.'), !['idle','requesting','live'].includes(value.state));
       if (this.microphoneStart) this.microphoneStart.disabled = value.state === 'requesting' || value.state === 'live';
+      if (this.microphoneStop) this.microphoneStop.disabled = value.state !== 'requesting' && value.state !== 'live';
     }
     syncChoices(this.overlay.controls);
   }

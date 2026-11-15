@@ -3,9 +3,9 @@ import { DEVICE_IDS } from '../app/state';
 import type { SceneController } from '../scene/SceneController';
 
 const NS = 'http://www.w3.org/2000/svg';
-const LABELS: Record<DeviceId, string> = { monitor: 'display', keyboard: 'keyboard', mouse: 'pointer', controller: 'controller', camera: 'camera', audio: 'audio', microphone: 'microphone' };
+const LABELS: Record<DeviceId, string> = { monitor: 'monitor', keyboard: 'keyboard', mouse: 'mouse', controller: 'controller', camera: 'webcam', audio: 'speakers', microphone: 'microphone' };
 
-/** Projected drafting and a single interactive annotation, absent throughout focus. */
+/** Device-specific drafting and one interactive annotation, absent throughout focus. */
 export class OverviewField {
   readonly root = document.createElementNS(NS, 'svg');
   private signature = '';
@@ -54,29 +54,8 @@ export class OverviewField {
     for (const b of bounds.values()) if (b.visible) {
       element('rect', { x: b.left - 5, y: b.top - 5, width: b.right - b.left + 10, height: b.bottom - b.top + 10, fill: 'black' }, mask);
     }
-    const construction = element('g', { class: 'overview-construction', mask: 'url(#overview-paper-mask)' });
-    const line = (x: number, y: number, xx: number, yy: number, parent = construction) => element('path', { d: `M${x},${y} L${xx},${yy}` }, parent);
-    const cross = (x: number, y: number, size = 4) => { line(x - size, y, x + size, y); line(x, y - size, x, y + size); };
+    const line = (x: number, y: number, xx: number, yy: number, parent: Element) => element('path', { d: `M${x},${y} L${xx},${yy}` }, parent);
     const margin = 28, top = 104, bottom = h - (w <= 700 ? 140 : margin);
-    const monitor = bounds.get('monitor')!, keyboard = bounds.get('keyboard')!;
-    // Broken envelope shares the existing registration coordinates, without boxing the hero.
-    for (const x of [margin, w - margin]) {
-      line(x, top + 24, x, h * .42); line(x, h * .59, x, bottom - 24);
-      cross(x, h * .51);
-    }
-    const datumY = Math.max(top + 38, monitor.top + 30);
-    line(margin + 16, datumY, monitor.left - 55, datumY);
-    // The single upper-right gesture follows the display datum.
-    line(monitor.right + 55, datumY, w - margin - 16, datumY);
-    line(w * .42, bottom, w * .58, bottom); cross(w * .5, bottom);
-    line(margin + 12, keyboard.bottom + 22, w * .34, keyboard.bottom + 22);
-    line(w * .68, keyboard.bottom + 22, w - margin - 12, keyboard.bottom + 22);
-    cross(w * .17, datumY); cross(w * .84, keyboard.bottom + 22);
-    // Small cropped elevation grid, mostly occluded by the monitor.
-    const gridLeft = monitor.left - Math.min(76, w * .08), gridTop = Math.max(top + 12, monitor.top - 38);
-    const grid = element('g', { class: 'overview-grid', mask: 'url(#overview-paper-mask)' });
-    for (let i = 0; i < 6; i++) line(gridLeft + i * 22, gridTop, gridLeft + i * 22, gridTop + 138, grid);
-    for (let i = 0; i < 6; i++) line(gridLeft - 8, gridTop + i * 24, gridLeft + 122, gridTop + i * 24, grid);
     for (const id of ['controller', 'mouse'] as const) {
       const b = bounds.get(id)!; if (!b.visible) continue;
       const radial = element('g', { class: `overview-radial${this.active === id ? ' is-active' : ''}`, 'data-device': id, mask: 'url(#overview-paper-mask)' });
@@ -84,10 +63,6 @@ export class OverviewField {
       const rx = Math.max(42, (b.right - b.left) * .78), ry = rx * .42;
       element('path', { d: `M${x - rx},${y} A${rx},${ry} 0 0 1 ${x},${y - ry} M${x + rx},${y} A${rx},${ry} 0 0 1 ${x},${y + ry}` }, radial);
       line(x - rx - 22, y, x + rx + 22, y, radial);
-    }
-    const audio = bounds.get('audio')!;
-    if (audio.visible) for (const x of [audio.left - 16, audio.right + 16]) {
-      line(x, audio.top - 26, x, audio.bottom + 26); cross(x, audio.top + 12);
     }
     // Device-related structure stays quiet until that device is selected by hover/focus.
     for (const id of ['monitor', 'camera', 'keyboard', 'audio', 'microphone'] as const) {
