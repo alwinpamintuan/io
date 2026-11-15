@@ -5,6 +5,7 @@ import { createContactShadow } from '../contactShadow';
 import { GraphicLines } from '../lines';
 import { GraphicSolid } from './primitives';
 import type { Materials } from './primitives';
+import { PALETTE } from '../materials';
 import { createRendererSpike } from './rendererSpike';
 import type { SpikeOptions } from './rendererSpike';
 import { authoredPart } from './authored';
@@ -132,7 +133,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
 
   // Test surfaces occupy the display and lens in the very same world.
   const screenGeometry = new PlaneGeometry(52.15, 28.95);
-  const screenMaterial = new MeshBasicMaterial({ color: 0xfcfcf8 });
+  const screenMaterial = new MeshBasicMaterial({ color: PALETTE.screen });
   const screen = new Mesh(screenGeometry, screenMaterial);
   screen.position.set(0, -.82, 26.6); screen.rotation.x = Math.PI / 2;
   visuals.get('monitor')!.add(screen); owned.push(screenGeometry, screenMaterial);
@@ -144,7 +145,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
   for (let x = -9; x <= 9; x += 3) gridPoints.push(new Vector3(x,-6,.006),new Vector3(x,6,.006));
   for (let y = -6; y <= 6; y += 3) gridPoints.push(new Vector3(-9,y,.006),new Vector3(9,y,.006));
   const grid = new GraphicLines('detail', gridPoints);
-  grid.object.material.transparent = true; grid.object.material.opacity = .38;
+  grid.object.material.transparent = true; grid.object.material.opacity = .14; grid.object.material.color.set(0xaab2bd);
   grid.object.material.alphaToCoverage = false;
   const circle = Array.from({length:64},(_,i)=>new Vector3(Math.cos(i/64*Math.PI*2)*3.8,Math.sin(i/64*Math.PI*2)*3.8,.008));
   const reticle = new GraphicLines('detail', [
@@ -152,7 +153,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
     new Vector3(-1,0,.008),new Vector3(1,0,.008),new Vector3(0,-1,.008),new Vector3(0,1,.008),
     ...[-1,1].flatMap(sign=>[new Vector3(sign*21,-.6,.008),new Vector3(sign*21,.6,.008)]),
   ]);
-  reticle.object.material.transparent = true; reticle.object.material.opacity = .65;
+  reticle.object.material.transparent = true; reticle.object.material.opacity = .28; reticle.object.material.color.set(0xaab2bd);
   reticle.object.material.alphaToCoverage = false;
   screenIdentity.add(grid.object,reticle.object); detailLines.push(grid,reticle); owned.push(grid,reticle);
   screenIdentity.visible = !options.flat;
@@ -181,7 +182,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
           const mat = (child as Mesh).material;
           if ('uniforms' in mat) {
             const shader = mat as import('three').ShaderMaterial;
-            shader.uniforms.opacity!.value = 0.12 / (1 + lift * 0.22);
+            shader.uniforms.opacity!.value = 0.072 / (1 + lift * 0.22);
             shader.uniforms.fringe!.value = 0.22 + Math.min(lift,3) * 0.06;
           }
         });

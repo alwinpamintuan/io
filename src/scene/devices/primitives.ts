@@ -1,10 +1,11 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three';
-import type { Camera, MeshBasicMaterial } from 'three';
+import type { Camera } from 'three';
+import type { SurfaceMaterial } from '../materials';
 import { GraphicLines } from '../lines';
 import type { createMaterials } from '../materials';
 
 export type Materials = ReturnType<typeof createMaterials>;
-export interface Face { readonly indices: readonly number[]; readonly material: MeshBasicMaterial }
+export interface Face { readonly indices: readonly number[]; readonly material: SurfaceMaterial }
 export interface SolidShape { readonly vertices: Vector3[]; readonly faces: Face[] }
 
 // Convex rings, counterclockwise viewed from above. Corners remain intentionally simple.
@@ -56,10 +57,10 @@ export class GraphicSolid {
   private readonly edges = new Map<string, { a: number; b: number; faces: number[] }>();
   private visibility = '';
 
-  constructor(private readonly shape: SolidShape, flatMaterial: MeshBasicMaterial, flat = false, authoredGeometry?: BufferGeometry) {
+  constructor(private readonly shape: SolidShape, flatMaterial: SurfaceMaterial, flat = false, authoredGeometry?: BufferGeometry) {
     this.geometry = authoredGeometry ?? new BufferGeometry();
     const positions: number[] = [];
-    const materials: MeshBasicMaterial[] = [];
+    const materials: SurfaceMaterial[] = [];
     const batches: number[][] = [];
     this.facePlanes = shape.faces.map((face, faceIndex) => {
       const a = shape.vertices[face.indices[0]!]!;
@@ -96,6 +97,7 @@ export class GraphicSolid {
       this.geometry.computeVertexNormals();
     }
     this.mesh = new Mesh(this.geometry, materials);
+    this.mesh.castShadow = !flat;
     // Offset faces, rather than disabling depth test on outlines: real occlusion stays intact.
     this.object.add(this.mesh, this.silhouette.object, this.construction.object);
   }

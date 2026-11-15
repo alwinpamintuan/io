@@ -1,19 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Box3, Color, Matrix4, Vector3 } from 'three';
 import { SceneStore } from '../app/state';
 import { DEVICE_IDS } from '../app/state';
 import { SceneController } from './SceneController';
+import { KEY_LAYOUT } from '../input/keyboardLayout';
+import { PALETTE } from './materials';
 
+const { renderFrame } = vi.hoisted(() => ({ renderFrame: vi.fn() }));
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>();
   return { ...actual, WebGLRenderer: class {
     info = { render: { calls: 0, triangles: 0 } };
-    setPixelRatio() {} setSize() {} setClearColor() {} render() {} dispose() {}
+    shadowMap = { enabled: false, type: 0 };
+    setPixelRatio() {} setSize() {} setClearColor() {} render = renderFrame; dispose() {}
   } };
 });
 afterEach(() => vi.unstubAllGlobals());
-function fixture(reduced = false) {
-  vi.stubGlobal('window', { location: { hash: '', search: '' } });
+function fixture(reduced = false, hash = '') {
+  vi.stubGlobal('window', { location: { hash, search: '' } });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillText() {}, clearRect() {} }) }) });
   const scene = new SceneController({} as HTMLCanvasElement, reduced); const store = new SceneStore();
   const dispatch = store.dispatch.bind(store); store.subscribe((state) => scene.applyState(state, dispatch));
@@ -171,6 +175,78 @@ describe('scene navigation integration', () => {
     expect(departure.fov).toBe(destination.fov);
     expect(departure.position.distanceTo(destination.position)).toBeLessThan(scene.cameraRig.poseFor(null).position.distanceTo(destination.position));
     scene.update(0.15); expect(store.getState()).toMatchObject({ phase: 'active' }); expect(scene.cameraRig.snapshot()).toEqual(destination);
+    scene.dispose();
+  });
+
+  it('grounds devices on a shared surface outside picking and diagnostic bounds', () => {
+    const { scene } = fixture();
+    scene.worldRoot.updateMatrixWorld(true);
+    const surface = scene.workbench.surface;
+    expect(new Box3().setFromObject(surface).max.z).toBe(0);
+    expect(scene.workstation.hitTargets).not.toContain(surface);
+    const before = scene.focusBounds('keyboard');
+    const tabletopPoint = new Vector3(-42, -35, 0).project(scene.cameraRig.camera);
+    expect(scene.pick((tabletopPoint.x + 1) * 720, (1 - tabletopPoint.y) * 450)).toBeNull();
+    surface.scale.setScalar(2); scene.worldRoot.updateMatrixWorld(true);
+    expect(scene.focusBounds('keyboard')).toEqual(before);
+    expect(scene.workstation.solids.every(solid => solid.mesh.geometry.hasAttribute('normal'))).toBe(true);
+    expect(scene.workstation.screen.material.type).toBe('MeshBasicMaterial');
+    expect(scene.materials.ink.type).toBe('MeshBasicMaterial');
+    scene.dispose();
+  });
+
+  it('leads the keyboard approach with aim and retargets resize and reversal continuously', () => {
+    const { scene, store, dispatch } = fixture();
+    const overview = scene.cameraRig.snapshot();
+    dispatch({ type: 'navigate', device: 'keyboard' }); scene.update(.32);
+    const halfway = scene.cameraRig.snapshot(), destination = scene.cameraRig.poseFor('keyboard');
+    const aimRemaining = halfway.target.distanceTo(destination.target) / overview.target.distanceTo(destination.target);
+    const approachRemaining = Math.log(halfway.position.distanceTo(halfway.target) / destination.position.distanceTo(destination.target))
+      / Math.log(overview.position.distanceTo(overview.target) / destination.position.distanceTo(destination.target));
+    expect(aimRemaining).toBeLessThan(approachRemaining);
+    scene.resize(390, 844, 1);
+    expect(scene.cameraRig.snapshot().position).toEqual(halfway.position);
+    scene.update(.64); expect(store.getState()).toMatchObject({ device: 'keyboard', phase: 'active' });
+    expect(scene.workstation.visuals.get('keyboard')!.position.z).toBe(1);
+    dispatch({ type: 'navigate', device: null }); scene.update(.15);
+    const returning = scene.cameraRig.snapshot();
+    dispatch({ type: 'navigate', device: 'keyboard' });
+    expect(scene.cameraRig.snapshot()).toEqual(returning);
+    scene.update(.64); dispatch({ type: 'navigate', device: null }); scene.update(.54);
+    expect(scene.cameraRig.snapshot()).toEqual(scene.cameraRig.poseFor(null));
+    expect(store.getState().mode).toBe('overview'); scene.dispose();
+  });
+
+  it('skips idle GPU redraws and releases the studio and shadow resources', () => {
+    const { scene } = fixture();
+    scene.update(.1); scene.render(); renderFrame.mockClear();
+    for (let i = 0; i < 12; i++) { scene.update(1 / 60); scene.render(); }
+    expect(renderFrame).not.toHaveBeenCalled();
+    const geometryDisposed = vi.spyOn(scene.workbench.surface.geometry, 'dispose');
+    const backdrop = scene.workbench.root.getObjectByName('StudioLightField') as import('three').Mesh;
+    const backdropGeometryDisposed = vi.spyOn(backdrop.geometry, 'dispose');
+    const backdropMaterialDisposed = vi.spyOn(backdrop.material as import('three').Material, 'dispose');
+    const key = scene.workbench.root.children.find(child => child.type === 'DirectionalLight') as import('three').DirectionalLight;
+    const shadowDisposed = vi.spyOn(key.shadow, 'dispose');
+    scene.dispose();
+    expect(geometryDisposed).toHaveBeenCalledOnce(); expect(shadowDisposed).toHaveBeenCalledOnce();
+    expect(backdropGeometryDisposed).toHaveBeenCalledOnce(); expect(backdropMaterialDisposed).toHaveBeenCalledOnce();
+  });
+
+  it('keeps keyboard deep-link arrival timing and state colors independent of lighting', () => {
+    const { scene, store, dispatch } = fixture(false, '#keyboard');
+    dispatch({ type: 'navigate', device: 'keyboard' }); scene.update(.4);
+    expect(store.getState()).toMatchObject({ phase: 'entering' });
+    scene.update(.24); expect(store.getState()).toMatchObject({ phase: 'active' });
+    const faces = scene.workstation.visuals.get('keyboard')!.getObjectByName('KeyStateFaces') as import('three').InstancedMesh;
+    expect((faces.material as import('three').Material).type).toBe('MeshBasicMaterial');
+    const color = new Color(), matrix = new Matrix4(), index = KEY_LAYOUT.findIndex(key => key.code === 'KeyA');
+    scene.keyboard({ held: new Map([['KeyA', 0]]), tested: new Set(['KeyA']), last: 'KeyA', holdMs: 0, repeatMs: null });
+    faces.getColorAt(index, color); expect(color.getHex()).toBe(PALETTE.ink);
+    scene.keyboard({ held: new Map(), tested: new Set(['KeyA']), last: 'KeyA', holdMs: 1, repeatMs: null });
+    faces.getColorAt(index, color); expect(color.getHex()).toBe(PALETTE.sideLight);
+    scene.keyboard({ held: new Map(), tested: new Set(), last: null, holdMs: null, repeatMs: null });
+    faces.getMatrixAt(index, matrix); expect(matrix.elements[0]).toBe(0);
     scene.dispose();
   });
 });

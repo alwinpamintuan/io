@@ -21,6 +21,7 @@ export function authoredPart(name: string, materials: Materials, flat: boolean):
   const view = asset.bufferViews[accessor.bufferView]!;
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(bytes.buffer, view.byteOffset, accessor.count * 3).slice(), 3));
+  geometry.computeVertexNormals();
   const roles = [...new Set(part.extras.faces.map(face => flat ? 'paper' as const : face.role))];
   part.extras.groups.forEach(group => geometry.addGroup(group.start, group.count, roles.indexOf(flat ? 'paper' : group.role)));
   const solid = new GraphicSolid({ vertices: part.extras.vertices.map(v => new Vector3(...v)), faces: part.extras.faces.map(f => ({ indices: f.indices, material: materials[flat ? 'paper' : f.role] })) }, materials.paper, flat, geometry);
@@ -28,7 +29,7 @@ export function authoredPart(name: string, materials: Materials, flat: boolean):
   // line around every surface. Explicit bezel/seam lines remain where useful.
   solid.object.userData.silhouetteOnly = true;
   if (!/(shell|chassis|panel|cabinet|capsule|housing|foot|base)$/.test(name)) {
-    solid.silhouette.object.material.linewidth = 0.9;
+    solid.silhouette.object.material.linewidth = 0.65;
     solid.silhouette.object.material.color.set(0x5d5d58);
   }
   solid.object.name = name; solid.mesh.name = name;

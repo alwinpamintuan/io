@@ -27,12 +27,9 @@ export function calibrationRing(x: number, y: number, radius: number): Vector3[]
 /** Localized desk drafting; never a viewport-wide grid or fabricated activity. */
 export class MeasurementField {
   readonly root = new Group();
-  private readonly overview = new GraphicLines('detail');
-  private readonly plane = new GraphicLines('detail');
   private readonly fields = new Map<DeviceId, GraphicLines>();
   constructor(visuals: Map<DeviceId, Object3D>, drivers: Object3D[], mic: Object3D) {
     this.root.name = 'TechnicalSubstrate';
-    this.root.add(this.overview.object, this.plane.object);
     const attach = (id: DeviceId, parent: Object3D, points: Vector3[]) => {
       const field = new GraphicLines('detail', points);
       field.object.name = `${id}:MeasurementField`;
@@ -53,32 +50,13 @@ export class MeasurementField {
     attach('audio', drivers[0]!, [...segment(4, 0, 22, 0), ...[6, 10, 14, 18, 22].flatMap(x => segment(x, -.3, x, .3))]);
     const microphone = attach('microphone', mic, [...segment(0, 0, 21, 0), ...[5, 10, 15, 20].flatMap(x => segment(x, -.25, x, .25))]);
     microphone.object.rotation.x = Math.PI / 2;
-    this.layout(0);
-  }
-  layout(hiddenCount: number): void {
-    // A cropped keyboard construction plane, not a rectangular mat for every device.
-    const half = hiddenCount >= 3 ? 25 : 31;
-    const points: Vector3[] = [];
-    for (let x = -half + 4; x < half; x += 6) points.push(...segment(x, -18, x, 3));
-    for (let y = -18; y <= 3; y += 6) points.push(...segment(-half, y, half, y));
-    this.overview.setPoints(points);
-    this.overview.object.material.transparent = true;
-    this.overview.object.material.opacity = .14;
-    this.overview.object.material.alphaToCoverage = false;
-    this.plane.setPoints([...segment(-half - 9, -23, -half + 4, -23),
-      ...segment(half - 4, -23, half + 9, -23), ...segment(0, -24, 0, -22)]);
-    this.plane.object.material.transparent = true;
-    this.plane.object.material.opacity = .18;
-    this.plane.object.material.alphaToCoverage = false;
   }
   state(device: DeviceId | null, stable: boolean): void {
-    this.overview.object.visible = device === null;
-    this.plane.object.visible = device === null;
     this.fields.forEach((field, id) => { field.object.visible = id === device && stable; });
   }
   resize(width: number, height: number): void {
-    this.overview.resize(width, height); this.plane.resize(width, height); this.fields.forEach(f => f.resize(width, height));
+    this.fields.forEach(f => f.resize(width, height));
     this.fields.get('controller')!.setPoints(controllerField(width / Math.max(1, height)));
   }
-  dispose(): void { this.overview.dispose(); this.plane.dispose(); this.fields.forEach(f => { f.object.removeFromParent(); f.dispose(); }); this.root.removeFromParent(); }
+  dispose(): void { this.fields.forEach(f => { f.object.removeFromParent(); f.dispose(); }); this.root.removeFromParent(); }
 }

@@ -9,6 +9,7 @@ import { createMaterials, PALETTE } from './materials';
 import { EASING, MotionController, MOTION_DURATION } from './MotionController';
 import { createWorkstation } from './devices/workstation';
 import { FOCUS_DURATION, FOCUS_LIFT, FOCUS_YAW, focusPose } from './focus';
+import { createWorkbench } from './workbench';
 import { createKeyboardKeys } from './devices/keyboard';
 import type { KeyboardSnapshot } from '../input/KeyboardAdapter';
 import type { PointerSnapshot } from '../input/PointerAdapter';
@@ -23,7 +24,7 @@ import { parseHash } from '../app/router';
 import { createSceneDebug, NO_DEBUG, readDebugOptions } from './debug';
 
 // One unit is 1 cm. X = left/right, Y = front/back,
-// Z = vertical; all future resting device support geometry contacts Z = 0.
+// Z = vertical; the studio surface supports all resting devices at Z = 0.
 export class SceneController {
   readonly scene = new Scene();
   readonly worldRoot = new Group();
@@ -33,6 +34,7 @@ export class SceneController {
   readonly deviceRoots = new Map(DEVICE_IDS.map((id) => [id, new Group()]));
   private readonly renderer: WebGLRenderer;
   readonly workstation: ReturnType<typeof createWorkstation>;
+  readonly workbench: ReturnType<typeof createWorkbench>;
   private readonly debug: ReturnType<typeof createSceneDebug> | null;
   private readonly debugOptions = import.meta.env.DEV ? readDebugOptions(window.location.search) : NO_DEBUG;
   private reducedMotion: boolean;
@@ -72,12 +74,15 @@ export class SceneController {
     this.renderer = new WebGLRenderer({
       canvas, antialias: true, alpha: false, powerPreference: 'high-performance',
     });
-    this.materials = createMaterials();
+    const inspection = this.debugOptions.flat || this.debugOptions.silhouette;
+    this.materials = createMaterials(inspection);
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.setClearColor(this.debugOptions.flat ? 0xe8e8e8 : PALETTE.background, 1);
     this.worldRoot.name = 'WorldRoot';
     this.scene.add(this.worldRoot);
+    this.workbench = createWorkbench(this.renderer, inspection, this.debugOptions.noShadow);
+    this.worldRoot.add(this.workbench.root);
     for (const [device, root] of this.deviceRoots) {
       root.name = `${device}:DeviceRoot`;
       root.userData.device = device;
@@ -88,7 +93,7 @@ export class SceneController {
       const material = mesh.material as import('three').MeshBasicMaterial;
       material.visible = true; material.transparent = true; material.opacity = 0.15; material.depthWrite = false;
     });
-    this.keys = createKeyboardKeys(this.workstation.visuals.get('keyboard')! as Group);
+    this.keys = createKeyboardKeys(this.workstation.visuals.get('keyboard')! as Group, inspection);
     this.keys.group.visible = !this.debugOptions.flat; this.keys.detail(false);
     if (this.debugOptions.silhouette) {
       this.workstation.solids.forEach(solid => { solid.mesh.material = this.materials.ink; solid.silhouette.object.visible = false; solid.construction.object.visible = false; });
@@ -123,7 +128,7 @@ export class SceneController {
     const pose = createOverviewPose();
     const scale = 1 - this.hiddenDevices.size * .018;
     pose.position.sub(pose.target).multiplyScalar(scale).add(pose.target);
-    this.cameraRig.setOverviewPose(pose); this.measurementField.layout(this.hiddenDevices.size);
+    this.cameraRig.setOverviewPose(pose);
     if (this.state && this.motion.active && this.dispatch) this.applyState(this.state, this.dispatch);
     else if (this.state) this.restore(this.state);
     this.invalidate();
@@ -162,12 +167,13 @@ export class SceneController {
     }));
     const corridor = !this.reducedMotion && route !== null && previous?.mode === 'focus' && previous.device !== route;
     const overview = this.cameraRig.poseFor(null);
+    const keyboardMove = !this.reducedMotion && !corridor && state.device === 'keyboard';
     const sample = (progress: number): void => {
       // History may request another device; its route intent uses the same world corridor.
       const entry = corridor && progress >= 0.45;
       const t = corridor ? entry ? (progress - 0.45) / 0.55 : progress / 0.45 : progress;
       this.cameraRig.interpolate(corridor && entry ? overview : departure,
-        corridor && !entry ? overview : to, t);
+        corridor && !entry ? overview : to, t, keyboardMove ? EASING.OBJECT_OUT(t) : t);
       for (const { id, visual, z, yaw } of transforms) {
         const selected = id === route && (!corridor || entry);
         const lift = selected ? FOCUS_LIFT[id] : 0;
@@ -184,9 +190,9 @@ export class SceneController {
     this.motion.play({
       name: route === null ? 'overview' : `focus:${route}`,
       durationSeconds: this.reducedMotion ? MOTION_DURATION.reduced
-        : corridor ? 1.16 : route === null ? MOTION_DURATION.exit : state.revision === 1 && route === this.initialRoute ? 0.4 : FOCUS_DURATION[route],
+        : corridor ? 1.16 : route === null ? MOTION_DURATION.exit : route !== 'keyboard' && state.revision === 1 && route === this.initialRoute ? 0.4 : FOCUS_DURATION[route],
       sample,
-      ease: this.reducedMotion ? EASING.FADE_OUT : route === null ? EASING.CAMERA_IN_OUT : EASING.CAMERA_OUT,
+      ease: keyboardMove ? EASING.CAMERA_IN_OUT : this.reducedMotion ? EASING.FADE_OUT : route === null ? EASING.CAMERA_IN_OUT : EASING.CAMERA_OUT,
       complete: () => {
         this.cameraRig.applyPose(to); // Exact endpoint, including overview restoration.
         sample(1);
@@ -201,12 +207,13 @@ export class SceneController {
     if (this.state) this.applyState(this.state, dispatch);
   }
 
-  resize(width: number, height: number, pixelRatio: number): void {
+  resize(width: number, height: number, pixelRatio: number, bottomInset = 0): void {
     this.width = Math.max(1, width); this.height = Math.max(1, height);
     this.renderer.setPixelRatio(Math.min(Math.max(1, pixelRatio), 2));
     this.renderer.setSize(Math.max(1, width), Math.max(1, height), false);
-    this.cameraRig.resize(width, height);
+    this.cameraRig.resize(width, height, bottomInset);
     this.workstation.resize(width, height);
+    this.workbench.resize(width, height);
     this.trail.resize(width, height);
     this.direction.resize(width, height); this.controllerVectors.resize(width, height); this.measurementField.resize(width, height);
     this.waveform.resize(width, height); this.waves.forEach((wave) => wave.resize(width, height));
@@ -244,7 +251,7 @@ export class SceneController {
     if (this.state?.mode === 'overview') {
       this.workstation.screenIdentity.children.forEach((object, index) => {
         if (!(object instanceof Mesh) || Array.isArray(object.material)) return;
-        const base = index === 0 ? .38 : .65;
+        const base = index === 0 ? .14 : .28;
         const target = this.hovered === 'monitor' ? base + .14 : base;
         const old = object.material.opacity;
         object.material.opacity = this.reducedMotion ? target : MathUtils.lerp(old, target, Math.min(1, deltaSeconds / .1));
@@ -329,7 +336,7 @@ export class SceneController {
         target.z += 3 - this.workstation.visuals.get('audio')!.position.z;
       }
       if (id !== 'monitor' && id !== 'camera') target.z += FOCUS_LIFT[id];
-      this.cameraRig.registerFocusPose(id, focusPose(id, target, this.width / this.height));
+      this.cameraRig.registerFocusPose(id, focusPose(id, target, this.cameraRig.camera.aspect));
     }
   }
 
@@ -402,7 +409,7 @@ export class SceneController {
 
   resetMonitor(): void {
     this.workstation.screenIdentity.visible = !this.debugOptions.flat && !this.debugOptions.silhouette;
-    this.workstation.screen.material.map = null; this.workstation.screen.material.color.set(PALETTE.paper);
+    this.workstation.screen.material.map = null; this.workstation.screen.material.color.set(PALETTE.screen);
     this.workstation.screen.material.needsUpdate = true; this.invalidate();
   }
 
@@ -545,6 +552,7 @@ export class SceneController {
     this.worldRoot.updateMatrixWorld(true);
     this.presentFields();
     this.workstation.update(this.cameraRig.camera);
+    this.workbench.update(this.cameraRig.camera, this.reducedMotion);
     if (this.debugOptions.flat) {
       this.workstation.solids.forEach(solid => { solid.mesh.material = this.materials.white; });
       this.workstation.screen.material.color.set(0xffffff);
@@ -570,6 +578,7 @@ export class SceneController {
   dispose(): void {
     this.motion.cancel();
     this.workstation.dispose();
+    this.workbench.dispose();
     this.keys.dispose(); this.trail.dispose();
     this.direction.dispose(); this.controllerVectors.dispose(); this.measurementField.dispose();
     this.waveform.dispose(); this.waves.forEach((wave) => wave.dispose()); this.stickScopes.forEach(scope=>scope.dispose()); this.screenTexture?.dispose(); this.legends.dispose();

@@ -1,0 +1,37 @@
+import { AmbientLight, DirectionalLight, Group, Mesh, PlaneGeometry, ShadowMaterial, PCFShadowMap } from 'three';
+import type { Camera, WebGLRenderer } from 'three';
+import { createStudioBackdrop } from './StudioBackdrop';
+
+/** One grounded studio surface, outside device picking and diagnostic bounds. */
+export function createWorkbench(renderer: WebGLRenderer, inspection = false, noShadow = false) {
+  const root = new Group(); root.name = 'Workbench';
+  const backdrop = createStudioBackdrop(); backdrop.object.visible = !inspection;
+  const geometry = new PlaneGeometry(2000, 2000);
+  const material = new ShadowMaterial({ color: 0x515b69, opacity: .32, depthWrite: false });
+  const surface = new Mesh(geometry, material); surface.name = 'SupportSurface';
+  surface.receiveShadow = !inspection && !noShadow; surface.visible = !inspection && !noShadow;
+  const fill = new AmbientLight(0xffffff, 2.1);
+  const key = new DirectionalLight(0xffffff, 1.7);
+  key.position.set(-65, -35, 100);
+  key.target.position.set(0, -8, 0);
+  key.castShadow = !inspection && !noShadow;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -80, right: 80, top: 70, bottom: -70, near: 1, far: 220 });
+  key.shadow.camera.up.set(0, 0, 1);
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias = -0.0003; key.shadow.normalBias = 0.15;
+  key.shadow.radius = 2;
+  key.shadow.intensity = 0.4;
+  renderer.shadowMap.enabled = key.castShadow;
+  renderer.shadowMap.type = PCFShadowMap;
+  root.add(backdrop.object, surface, fill, key, key.target);
+  return {
+    root, surface,
+    update(camera: Camera, reduced = false) { backdrop.update(camera, reduced); },
+    resize(width: number, height: number) { backdrop.resize(width, height); },
+    dispose() {
+      geometry.dispose(); material.dispose(); backdrop.dispose();
+      key.dispose(); root.clear();
+    },
+  };
+}

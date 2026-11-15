@@ -7,7 +7,7 @@ export function createContactShadow(width: number, depth: number, radius: number
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
-      ink: { value: new Color(PALETTE.ink) }, opacity: { value: opacity },
+      ink: { value: new Color(PALETTE.ink) }, opacity: { value: opacity * 0.6 },
       size: { value: [width / 2, depth / 2] }, radius: { value: radius },
       fringe: { value: fringe }, ellipse: { value: ellipse },
     },

@@ -16,8 +16,8 @@ export function createOverviewPose(): CameraPose {
   // Pull back along the shared dimetric direction and center the
   // lowered workstation mass, leaving air around the complete desk setup.
   return {
-    position: new Vector3(103, -411, 204),
-    target: new Vector3(0, 3, 17),
+    position: new Vector3(90, -355, 198),
+    target: new Vector3(0, -5, 18),
     fov: 11,
     roll: 0,
   };
@@ -50,8 +50,10 @@ export class CameraRig {
   poseFor(route: SceneRoute): CameraPose {
     const pose = copyPose(route === null ? this.overview : this.focusPoses.get(route) ?? this.overview);
     if (route === null) {
-      const factor = this.camera.aspect < 1.3 ? 1.3 / Math.max(0.5, this.camera.aspect)
-        : this.camera.aspect > 2 ? this.camera.aspect / 2 : 1;
+      // Fit the hardware on portrait screens; furniture may extend past the sides.
+      const portraitFrame = MathUtils.lerp(1.35, 1.3, MathUtils.clamp((this.camera.aspect - .5) / .8, 0, 1));
+      const factor = this.camera.aspect < 1.3 ? portraitFrame / Math.max(0.5, this.camera.aspect)
+        : 1;
       pose.position.sub(pose.target).multiplyScalar(factor).add(pose.target);
     }
     return pose;
@@ -64,12 +66,15 @@ export class CameraRig {
     };
   }
 
-  resize(width: number, height: number): void {
-    this.camera.aspect = Math.max(1, width) / Math.max(1, height);
+  resize(width: number, height: number, bottomInset = 0): void {
+    const framedHeight = Math.max(1, height - bottomInset);
+    this.camera.aspect = Math.max(1, width) / framedHeight;
+    if (bottomInset > 0) this.camera.setViewOffset(Math.max(1, width), framedHeight, 0, 0, Math.max(1, width), Math.max(1, height));
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
-  interpolate(from: CameraPose, to: CameraPose, progress: number): void {
+  interpolate(from: CameraPose, to: CameraPose, progress: number, aimProgress = progress): void {
     const t = MathUtils.clamp(progress, 0, 1);
     if(t===0 || t===1) {this.applyPose(t===0?from:to);return;}
     const fromDistance=this.fromDirection.subVectors(from.position,from.target).length();
@@ -77,8 +82,9 @@ export class CameraRig {
     // Interpolate distance in perceptual scale space. Opening the lens while
     // linearly traversing a long distance made the workstation shrink first.
     const distance=Math.exp(MathUtils.lerp(Math.log(Math.max(.01,fromDistance)),Math.log(Math.max(.01,toDistance)),t));
-    this.interpolatedTarget.lerpVectors(from.target,to.target,t);
-    this.interpolatedPosition.copy(this.fromDirection.normalize()).lerp(this.toDirection.normalize(),t).normalize().multiplyScalar(distance).add(this.interpolatedTarget);
+    const aim = MathUtils.clamp(aimProgress, 0, 1);
+    this.interpolatedTarget.lerpVectors(from.target,to.target,aim);
+    this.interpolatedPosition.copy(this.fromDirection.normalize()).lerp(this.toDirection.normalize(),aim).normalize().multiplyScalar(distance).add(this.interpolatedTarget);
     this.applyPose({
       position: this.interpolatedPosition,
       target: this.interpolatedTarget,

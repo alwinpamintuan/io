@@ -4,6 +4,16 @@ import { CameraRig } from './CameraRig';
 import { MotionController, MOTION_DURATION } from './MotionController';
 
 describe('camera motion', () => {
+  it('reserves control space while rendering a continuous scene behind it', () => {
+    const rig = new CameraRig(); const pose = rig.snapshot();
+    rig.resize(1440, 900, 190);
+    const point = pose.target.clone().project(rig.camera);
+    expect((1 - point.y) * 450).toBeCloseTo(355);
+    expect(rig.camera.view?.height).toBe(900);
+    rig.resize(1440, 900);
+    expect(rig.camera.view?.enabled).toBe(false);
+    expect(rig.snapshot()).toEqual(pose);
+  });
   it('uses elapsed time and restores the exact overview with the same camera', () => {
     const rig = new CameraRig();
     const camera = rig.camera;
