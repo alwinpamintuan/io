@@ -7,7 +7,7 @@ export function escapeHtml(text: string): string {
 
 export function structuredData(page: SeoPage): string {
   return JSON.stringify({
-    '@context': 'https://schema.org', '@type': 'WebApplication', name: page.device ? `${page.h1} | IO` : 'IO',
+    '@context': 'https://schema.org', '@type': 'WebApplication', name: page.title,
     url: canonicalUrl(page), description: page.description, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any',
     browserRequirements: 'JavaScript enabled. Camera and microphone require HTTPS and explicit permission.',
     isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -21,14 +21,14 @@ export function renderMetadata(page: SeoPage): string {
     <meta name="robots" content="index,follow" />
     <link rel="canonical" href="${canonicalUrl(page)}" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="IO" />
+    <meta property="og:site_name" content="I/O" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
     <meta property="og:url" content="${canonicalUrl(page)}" />
     <meta property="og:image" content="${SOCIAL_IMAGE}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="IO illustrated workstation — Peripheral Tester" />
+    <meta property="og:image:alt" content="I/O device tests, with a keyboard, mouse, monitor, webcam, controller, speakers and microphone" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${title}" />
     <meta name="twitter:description" content="${description}" />
@@ -40,7 +40,7 @@ export function renderGuide(page: SeoPage, base: string): string {
   return `<h1 id="test-guide-title">${escapeHtml(page.h1)}</h1>
     <p>${escapeHtml(page.intro)}</p>
     ${page.sections.map(section => `<h2>${escapeHtml(section.heading)}</h2><p>${escapeHtml(section.text)}</p>`).join('\n')}
-    <nav aria-label="Related IO tests"><h2>Related IO tests</h2><ul>
+    <nav aria-label="Other device tests"><h2>Other device tests</h2><ul>
       ${SEO_PAGES.filter(related => related !== page).map(related => `<li><a data-io-route href="${base}${related.slug ? `${related.slug}/` : ''}">${escapeHtml(related.device ? related.h1 : 'Workstation overview')}</a></li>`).join('\n')}
     </ul></nav>
     <noscript><p>The interactive tests require JavaScript. Enable JavaScript and reload to use the workstation.</p></noscript>`;

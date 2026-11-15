@@ -49,7 +49,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await page.goto(server.url + '/io/#camera'); await ready(page, 'camera'); assert.ok(page.url().endsWith('/io/webcam-test/'));
     await page.goto(server.url + '/io/#unknown'); await ready(page, null); assert.ok(page.url().endsWith('/io/'));
     await page.goto(server.url + '/io/refresh-rate-test/'); await ready(page, 'monitor');
-    await page.locator('.site-info summary').click(); await page.locator('.test-guide').getByRole('link', { name: 'Monitor Test', exact: true }).click();
+    await page.locator('.site-info summary').click(); await page.locator('.test-guide').getByRole('link', { name: 'Monitor Tester', exact: true }).click();
     assert.equal(await page.locator('.pattern-options button[data-value="white"]').getAttribute('aria-pressed'), 'true');
     await page.goBack();
     assert.equal(await page.locator('.pattern-options button[data-value="timing"]').getAttribute('aria-pressed'), 'true');
@@ -58,7 +58,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), 844);
     const box = await page.locator('.test-guide').boundingBox(); assert.ok(box.y + box.height <= 844);
-    await page.locator('.test-guide').getByRole('link', { name: 'Microphone Test', exact: true }).click(); await ready(page, 'microphone');
+    await page.locator('.test-guide').getByRole('link', { name: 'Microphone Tester', exact: true }).click(); await ready(page, 'microphone');
     assert.equal(await page.locator('.site-info').getAttribute('open'), null);
     const fallback = await browser.newPage();
     await fallback.addInitScript(() => {

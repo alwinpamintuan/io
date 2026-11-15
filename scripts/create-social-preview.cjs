@@ -12,12 +12,12 @@ const { startStaticServer, launchBrowser } = require('./static-browser.cjs');
     await page.addStyleTag({ content: '.site-info, #view-label, .overview-link, .device-navigation, .overview-hint { display: none; } :root { --footer-space: 0px; }' });
     await page.evaluate(() => {
       window.dispatchEvent(new Event('resize')); // Reframe after removing the UI's reserved space.
-      const label = document.createElement('p'); label.textContent = 'Peripheral Tester';
+      const label = document.createElement('p'); label.textContent = 'Device Tester';
       label.style.cssText = 'position:absolute;left:28px;bottom:18px;margin:0;font-size:13px;color:#4d5662';
       document.querySelector('#app').append(label);
     });
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.resolve(__dirname, '../public/social-preview.png') });
-    console.log('Created public/social-preview.png (1200 × 630) from the IO workstation.');
+    console.log('Created public/social-preview.png (1200 × 630) from the I/O workstation.');
   } finally { if (browser) await browser.close(); await server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

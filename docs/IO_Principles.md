@@ -1,6 +1,6 @@
-# IO engineering and design principles
+# I/O engineering and design principles
 
-IO is a static, client-side space for testing devices. The workstation is the interface: select a device in the scene or persistent icon dock, test it in focus, and return through the persistent home control. The IO mark and current-view label provide orientation. Keep test actions together on a consistent control shelf and diagnostic information compact and legible.
+I/O is a static, client-side space for testing devices. The workstation is the interface: select a device in the scene or persistent icon dock, test it in focus, and return through the persistent home control. The I/O mark and current-view label provide orientation. Keep test actions together on a consistent control shelf and diagnostic information compact and legible.
 
 ## Product and interaction
 
@@ -20,7 +20,7 @@ IO is a static, client-side space for testing devices. The workstation is the in
 
 Prioritize coherent projection, silhouette, occlusion, grounding, line hierarchy, motion continuity, then fine detail.
 
-- Write the public name as I/O. The mark uses a barred capital I, a visible slash, and an open O so it cannot read as the number 10. Keep page names short and consistent; describe the action in plain language and put measurement limits in Info beside the relevant test.
+- Write the public name as I/O and use consistent “I/O - Device Tester” page titles. Use a flat, filled graphite monogram with a negative-space slash and O counter; preserve its legibility at favicon size. Keep logo motion limited to brief, interruptible press feedback. Describe actions plainly and place measurement limits beside the relevant test in Info.
 
 - Use a light pearl and graphite studio with a soft procedural WebGL light field, neutral hardware, and functional dark surfaces. Keep the workstation prominent. Keep the workstation comfortably below the header, with a clear lower area for navigation and test actions. Smooth authored forms, readable silhouettes, and subtle seams carry the design.
 - Use frosted functional surfaces for the header, dock, and control shelf. Preserve readable graphite text and icons, use system sans-serif for interface chrome and monospace for measurements, and keep picker options on a heavier surface. Provide solid alternatives for unsupported backdrop filtering, reduced transparency, and increased contrast.

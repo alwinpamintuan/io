@@ -33,13 +33,12 @@ body { margin: 0; }
 .io-mark {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: 34px;
   height: 44px;
   color: inherit;
 }
-.io-mark svg { width: 32px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
+.io-mark svg { display:block; width:26px; height:26px; fill:currentColor; }
 .view-header { position:absolute; top:28px; left:28px; display:flex; align-items:center; gap:16px; }
-#view-label { font-size:11px; color:#5d5d58; }
 .overview-link { display:grid; place-items:center; width:44px; height:44px; margin-left:8px; color:inherit; text-decoration:none; font-size:22px; }
 .overview-link:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
 .sr-only {
@@ -144,12 +143,12 @@ html, body { height:100%; overflow:hidden; }
 #scene { position:absolute; top:0; left:0; height:100%; }
 [hidden] { display:none !important; }
 .control-icon { display:block; width:21px; height:21px; flex:none; pointer-events:none; }
-.view-header { top:20px; left:24px; z-index:20; gap:12px; padding:4px 8px 4px 4px; border-radius:14px; background:var(--glass); color:var(--ink); }
-#view-label { color:var(--ink); font-weight:550; font-size:12px; white-space:nowrap; }
-.overview-link { margin-left:0; width:40px; height:40px; border-radius:10px; }
-.overview-link:hover { background:#ffffff80; }
+.view-header { top:20px; left:24px; z-index:20; gap:10px; padding:4px 4px 4px 10px; border-radius:22px; background:var(--glass); color:var(--ink); }
+#view-label { color:var(--ink); font-weight:600; font-size:13px; letter-spacing:-.01em; white-space:nowrap; }
+.overview-link { margin-left:2px; width:44px; height:44px; border-radius:17px; }
+.overview-link .control-icon { width:19px; height:19px; }
 .site-info { top:24px; right:24px; z-index:30; }
-.site-info summary { display:grid; place-items:center; width:44px; height:44px; padding:0; color:var(--ink); background:var(--glass); border-radius:14px; list-style:none; }
+.site-info summary { display:grid; place-items:center; width:44px; height:44px; padding:0; color:var(--ink); background:var(--glass); border-radius:50%; list-style:none; }
 .site-info summary::-webkit-details-marker { display:none; }
 .site-info summary:focus-visible, .overview-link:focus-visible { outline-color:var(--studio); }
 .site-info[open] { width:min(76ch,calc(100% - 48px)); }
@@ -215,6 +214,8 @@ html, body { height:100%; overflow:hidden; }
  .view-header { top:12px; } .site-info { top:16px; }
 }
 @media (max-width:380px) {
+ .view-header { gap:8px; padding-left:6px; }
+ #view-label { font-size:12px; }
  .device-navigation button, .fallback-navigation button, .device-navigation button:focus-visible, .fallback-navigation button:focus-visible { width:38px; min-width:38px; }
 }
 @media (forced-colors:active) {
@@ -226,16 +227,17 @@ html, body { height:100%; overflow:hidden; }
 /* Frosted functional layers retain a solid fallback and a readable foreground. */
 .view-header, .site-info summary, .device-navigation, .fallback-navigation, .instrument {
  border:1px solid var(--glass-border);
- backdrop-filter:blur(20px) saturate(110%); -webkit-backdrop-filter:blur(20px) saturate(110%);
- box-shadow:0 10px 30px #27313d15,inset 0 1px 0 #ffffffb0;
+ backdrop-filter:blur(24px) saturate(140%); -webkit-backdrop-filter:blur(24px) saturate(140%);
+ box-shadow:0 4px 12px #27313d08,0 14px 36px #27313d12,inset 0 1px 0 #ffffffdb,inset 0 -1px 0 #ffffff40;
 }
+.view-header, .site-info summary { background:linear-gradient(165deg,#ffffffa8,#ffffff30),rgba(246,248,251,.5); }
 .choice-options, .pattern-options, .test-guide { background:rgba(249,250,252,.94); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px); border-color:var(--glass-border); }
-.overview-link[aria-current=page] { background:#343b4510; }
+.overview-link[aria-current=page] { background:#ffffff50; }
 .dock-selection { position:absolute; border-radius:11px; background:var(--studio); pointer-events:none; opacity:0; transition:transform 220ms var(--ease-ui),opacity 140ms var(--ease-ui); }
 .device-navigation button[aria-pressed=true]:hover, .fallback-navigation button[aria-pressed=true]:hover { background:transparent; }
 .device-navigation button[aria-pressed=true]:focus-visible, .fallback-navigation button[aria-pressed=true]:focus-visible { background:transparent; color:var(--paper); }
 .test-controls button, .device-navigation button, .fallback-navigation button, .overview-link, .site-info summary { transition:transform 150ms var(--ease-ui),background-color 150ms var(--ease-ui),color 150ms var(--ease-ui); }
-.test-controls button:active, .device-navigation button:active, .fallback-navigation button:active, .overview-link:active { transform:scale(.95); transition-duration:90ms; }
+.test-controls button:active, .device-navigation button:active, .fallback-navigation button:active, .overview-link:active, .site-info summary:active { transform:scale(.96); transition-duration:100ms; }
 .test-controls button:focus-visible, .device-navigation button:focus-visible, .fallback-navigation button:focus-visible { transition:none; }
 .choice-options, .pattern-options { transform-origin:50% 100%; opacity:1; scale:1; transition:opacity 170ms var(--ease-ui),scale 170ms var(--ease-ui); }
 .control-tooltip { font:12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; opacity:1; translate:0 0; transition:opacity 130ms var(--ease-ui),translate 130ms var(--ease-ui); }
@@ -249,13 +251,14 @@ html, body { height:100%; overflow:hidden; }
  .control-tooltip:not([hidden])[data-instant=false] { opacity:0; translate:0 4px; }
 }
 @media (hover:hover) and (pointer:fine) {
+ .overview-link:hover, .site-info summary:hover { background-color:#ffffff80; }
  .test-controls button:not(:disabled):hover, .device-navigation button:hover, .fallback-navigation button:hover { transform:translateY(-1px); }
  .test-controls button:not(:disabled):active, .device-navigation button:active, .fallback-navigation button:active { transform:scale(.95); }
 }
 @media (prefers-reduced-motion:reduce) {
  .dock-selection { transition:opacity 100ms linear; }
  .choice-options, .pattern-options, .control-tooltip, .test-controls button, .device-navigation button, .fallback-navigation button, .overview-link, .site-info summary { transition:none; }
- .test-controls button, .device-navigation button, .fallback-navigation button { transform:none !important; }
+ .test-controls button, .device-navigation button, .fallback-navigation button, .overview-link, .site-info summary { transform:none !important; }
  @starting-style { .choice-options:not([hidden]), .pattern-options:not([hidden]), .control-tooltip:not([hidden]) { opacity:1; scale:1; translate:0 0; } }
 }
 @supports not (backdrop-filter:blur(1px)) {

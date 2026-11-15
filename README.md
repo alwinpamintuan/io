@@ -1,6 +1,6 @@
-# IO — A space for your devices
+# I/O - Device Tester
 
-A static, client-side peripheral tester built with TypeScript and Three.js. Seven persistent devices share one studio, world, camera, and render loop. Select a device to test it; the home control beside the IO mark and current-view label returns to the workstation.
+A static, client-side peripheral tester built with TypeScript and Three.js. Seven persistent devices share one studio, world, camera, and render loop. Select a device to test it; the home control beside the I/O mark and current-view label returns to the workstation.
 
 Live site: [alwinpamintuan.github.io/io](https://alwinpamintuan.github.io/io/). GitHub Actions deploys each push to `main` to GitHub Pages.
 
@@ -45,9 +45,9 @@ Icons are a locally bundled subset of Lucide 0.468.0; upstream licenses are in `
 
 ## Privacy and lifecycle
 
-IO has no analytics, upload, recording, persistent diagnostic storage, or external runtime assets. Device observations stay in memory on the page. Camera/microphone permission is requested only by the corresponding Start button; selecting a device does not prompt. Stop, leaving focus, backgrounding the page, or shutdown stops media tracks and audio. Stale asynchronous requests cannot reactivate devices after cancellation. Browser permission preferences are managed by the browser.
+I/O has no analytics, upload, recording, persistent diagnostic storage, or external runtime assets. Device observations stay in memory on the page. Camera/microphone permission is requested only by the corresponding Start button; selecting a device does not prompt. Stop, leaving focus, backgrounding the page, or shutdown stops media tracks and audio. Stale asynchronous requests cannot reactivate devices after cancellation. Browser permission preferences are managed by the browser.
 
-See [IO principles](docs/IO_Principles.md) for product, engineering, and design guidance.
+See [I/O principles](docs/IO_Principles.md) for product, engineering, and design guidance.
 
 ## Search and sharing
 

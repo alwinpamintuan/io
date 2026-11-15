@@ -20,7 +20,7 @@ export function connectSeo(router: AppRouter): () => void {
     guide.innerHTML = renderGuide(page, router.base);
     guide.querySelectorAll<HTMLAnchorElement>('a[data-io-route]').forEach(anchor => { anchor.search = location.search; });
     guide.scrollTop = 0;
-    document.querySelector('#view-label')!.textContent = device === 'camera' ? 'webcam' : device === 'audio' ? 'speaker' : device ?? 'overview';
+    document.querySelector('#view-label')!.textContent = device ? page.h1 : 'Workstation';
     const home = document.querySelector<HTMLAnchorElement>('.overview-link')!;
     home.hidden = false;
     if (device === null) home.setAttribute('aria-current', 'page'); else home.removeAttribute('aria-current');

@@ -4,13 +4,14 @@ import type { Plugin } from 'vite';
 import { SEO_PAGES, SITE_URL } from '../src/seo/pages.ts';
 import type { SeoPage } from '../src/seo/pages.ts';
 import { pageFromPath } from '../src/seo/routes.ts';
-import { renderGuide, renderMetadata, renderSitemap } from '../src/seo/render.ts';
+import { escapeHtml, renderGuide, renderMetadata, renderSitemap } from '../src/seo/render.ts';
 
 function replaceRegion(html: string, name: string, content: string): string {
   return html.replace(new RegExp(`(<!-- io:${name}:start -->)[\\s\\S]*?(<!-- io:${name}:end -->)`), `$1\n${content}\n$2`);
 }
 function renderPage(html: string, page: SeoPage, base: string): string {
-  return replaceRegion(replaceRegion(html, 'metadata', renderMetadata(page)), 'guide', renderGuide(page, base));
+  return replaceRegion(replaceRegion(html, 'metadata', renderMetadata(page)), 'guide', renderGuide(page, base))
+    .replace(/(<span id="view-label">)[^<]*(<\/span>)/, `$1${escapeHtml(page.device ? page.h1 : 'Workstation')}$2`);
 }
 
 export function seoPlugin(): Plugin {
