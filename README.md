@@ -1,60 +1,54 @@
 # I/O - Device Tester
 
-A static, client-side peripheral tester built with TypeScript and Three.js. Seven persistent devices share one studio, world, camera, and render loop. Select a device to test it; the home control beside the I/O mark and current-view label returns to the workstation.
+[Open the workstation](https://alwinpamintuan.github.io/io/) to test seven peripherals in your browser. Choose a device on the desk or switch tests with the dock. Home returns to the workstation. Open **Info** for instructions and measurement limits.
 
-Live site: [alwinpamintuan.github.io/io](https://alwinpamintuan.github.io/io/). GitHub Actions deploys each push to `main` to GitHub Pages.
+## Using the workstation
 
-## Run and build
+- Hover over a device or focus its dock button to reveal its name. Hover, focus or hold an icon to see help. A long press shows help without activating the control.
+- **Start guided check** walks through the devices. Choose **Checked** or **Skip** for each one. **End** shows your checklist, including unreviewed devices. Home exits the walkthrough. You can switch testers at any time.
+- The camera moves closer to reveal controls and markings. The system reduced motion setting shortens transitions. If WebGL2 is unavailable, the dock and test controls remain available on a 2D surface.
+- Each test has a shareable URL. Back and Forward work during transitions. Bookmarks using the original device hashes still open the corresponding tester.
 
-Node.js 22.12 or newer is required.
+## Tests
+
+| Test | What to try |
+| --- | --- |
+| [Keyboard](https://alwinpamintuan.github.io/io/keyboard-test/) | Press keys and combinations. Charcoal shows held keys and green shows detected keys on the 104-key ANSI layout. **Next key** highlights an untested key. Progress lasts until Reset or reload. Some shortcuts are reserved by the browser or operating system. |
+| [Mouse](https://alwinpamintuan.github.io/io/mouse-test/) | Click, scroll and move. Blue indicates a held button and green a released button you tested. Reset or leaving the test clears the indicators. Event frequency measures delivery to the browser. |
+| [Monitor](https://alwinpamintuan.github.io/io/monitor-test/) | Pick one of 16 patterns to inspect pixels, color, geometry and motion. Use the arrow keys, Enter and Escape in the picker. Controls remain available in fullscreen. The [refresh rate test](https://alwinpamintuan.github.io/io/refresh-rate-test/) estimates browser repaint cadence. |
+| [Webcam](https://alwinpamintuan.github.io/io/webcam-test/) | Select **Start camera** to preview video, toggle mirroring and inspect the track settings reported by the browser. |
+| [Controller](https://alwinpamintuan.github.io/io/controller-test/) | Connect a gamepad and press a button. Select a controller if several are available. Check buttons, sticks and triggers together. Vibration is available on supported devices. |
+| [Speakers](https://alwinpamintuan.github.io/io/speaker-test/) | Select a speaker, an on-screen channel or a channel button for a one-second tone at 220, 440 or 880 Hz. The animation indicates playback started. Listen to confirm the output. |
+| [Microphone](https://alwinpamintuan.github.io/io/microphone-test/) | Select **Start microphone** to see the waveform and digital RMS level. The meter measures signal amplitude. Microphone input never plays through the speakers. |
+
+### Reading the controller
+
+Preview labels before connecting. Neutral uses 0 through 3, Xbox uses A/B/X/Y and PlayStation uses symbols. The selection lasts until reload and leaves the browser's input mapping unchanged. Unrecognized layouts show indexed readings.
+
+The shoulder diagram follows your left and right hands. Bumpers light on press. Trigger fill and percentages show travel, with a dash for unavailable values. Each stick moves with a blue outline and fills blue on click. The rings are visual guides. Use the raw axis values to check how a stick returns to center.
+
+## Privacy
+
+Observations and checklist choices stay in page memory. I/O has no analytics, recordings, uploads or persistent diagnostic storage. Only the camera and microphone Start buttons request media access. Stop, switching tests, leaving the page or moving it to the background releases active streams and audio.
+
+## Development
+
+Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev`, then open the local URL. Camera and microphone access require localhost or HTTPS. Embedded deployments may also need iframe permissions.
 
 ```sh
-npm ci
-npm run dev
 npm test
-npm run typecheck
 npm run build
-npm run preview
+npm run verify
 ```
 
-Deploy the complete contents of `dist/` to a static HTTPS host. The build generates real route directories with shared relative asset URLs, so no server route rewrites, backend, database, or API keys are needed. Camera and microphone access require a secure context; localhost is suitable for development. Open the site as HTTP(S), rather than opening the HTML file directly. Hosting inside an iframe may require camera, microphone, fullscreen, and gamepad permission policies from the embedding page.
+The build includes `npm run typecheck`. Use `npm run preview` to inspect the built site. The optional browser suites need Playwright and Chromium. Install them locally with `npm install --no-save playwright` and `npx playwright install chromium`, or set `IO_PLAYWRIGHT_PATH` to an existing package path and `IO_CHROMIUM_PATH` to a browser executable.
 
-## Testers
+`npm run verify` starts and stops local servers for the controls, navigation, device and overview suites. The first three use `dist/`. The overview suite uses Vite's development inspection hooks. Device simulations cover the interface and media lifecycle. Check physical hardware separately.
 
-- **Keyboard:** a full 104-key ANSI model, independent held/tested states, key combinations, last key, hold/repeat timing, and Reset. Physical `code` is preferred, with character/location fallback. Browser and OS shortcuts remain reserved.
-- **Mouse:** button states, wheel direction/accumulation, click intervals, short movement trails, and a rolling estimate of browser-delivered event frequency. Coalesced events are used when available; this is not hardware polling-rate telemetry.
-- **Monitor:** 16 inspection patterns, including near-black/white steps, color ramps, grid/circle, alternating pixels, adjustable motion, and repaint cadence. The pattern picker and motion controls remain available in fullscreen. Repaint cadence is a browser estimate, not measured panel response time or a guaranteed hardware refresh rate.
-- **Webcam:** explicit Start/Stop, an adjacent local viewing frame connected to the mounted camera, contain-fit video, mirror preference, reported track settings, and normalized permission/device errors.
-- **Controller:** connection/selection, standard physical button/stick mapping, Neutral/Xbox/PlayStation display legends, raw axes and vector scopes with radial ticks and neutral reference rings, generic indexed mapping, and optional feature-detected haptics. Reference rings do not measure hardware dead zones. Display styles do not change mapping.
-- **Audio:** conservative one-second 220/440/880 Hz left/right/both output tones and Stop, with outward channel-gated wavefronts and L/R/LR playback status. Reduced motion shows static channel arcs during playback. These graphics indicate initiated playback, not measured sound.
-- **Microphone:** independent Start/Stop, local waveform and digital RMS amplitude. Input is never played through speakers. Digital amplitude is not calibrated sound pressure.
+## Publishing
 
-Public routes are `keyboard-test/`, `mouse-test/`, `controller-test/`, `webcam-test/`, `microphone-test/`, `speaker-test/`, `monitor-test/` and `refresh-rate-test/`, relative to the deployment root (`/io/` on GitHub Pages). Each opens the corresponding device; refresh-rate testing opens the monitor's timing pattern. The home control returns to the root. In-app navigation and Back/Forward keep one shared scene and page-session key progress. Direct loads and reloads use the generated route files.
+A push to `main` triggers the GitHub Pages workflow. For another static HTTPS host, update `SITE_URL` in `src/seo/pages.ts`, rebuild and publish all of `dist/`. The build generates the homepage, eight test routes, rich previews, sitemap and robots file. The routes work without server rewrites.
 
-Legacy hashes `#keyboard`, `#mouse`, `#monitor`, `#camera`, `#controller`, `#audio`, and `#microphone` still work and normalize to real paths without adding a history entry. Unknown hashes show overview. Deep links and Back/Forward work during transitions. Keyboard users can Tab to the device dock on every viewport. Reduced motion uses a short controlled camera cut. If WebGL2 initialization fails, the same adapters remain available through semantic controls and a 2D test surface.
+After changing the desk artwork, build, run `node scripts/create-social-preview.cjs`, then rebuild to include the new preview. See [engineering and design principles](docs/IO_Principles.md) for model authoring and guidance on adding a device.
 
-### Navigation and controls
-
-Select a device in the scene or use the persistent seven-icon dock to switch directly between testers. A sliding graphite indicator marks the active tester; the home icon remains available in every view and returns to the workspace. The dock remains visible on desktop, narrow screens, and the WebGL fallback.
-
-The neutral studio uses a locally rendered WebGL light field and a continuous ground surface. Frosted navigation and control surfaces have solid fallbacks for reduced transparency and increased contrast. Reduced motion keeps the background still and replaces moving UI feedback with brief state changes.
-
-Hover an icon or focus it with Tab to see its purpose before activating it. On touch screens, hold an icon for help; holding does not activate the action. Test actions and measurements share a control shelf above the dock. Monitor patterns open a picker with icons and names; arrow keys move through options, Enter selects, and Escape closes an open picker. Escape remains testable input in the keyboard tester.
-
-Icons are a locally bundled subset of Lucide 0.468.0; upstream licenses are in `assets/icons/LICENSE`. No icon CDN or external runtime assets are used. Run `npm run verify:controls` after a build to check dock navigation, keyboard session continuity, tooltip behavior, pattern selection and touch help with local Playwright/Chromium.
-
-## Privacy and lifecycle
-
-I/O has no analytics, upload, recording, persistent diagnostic storage, or external runtime assets. Device observations stay in memory on the page. Camera/microphone permission is requested only by the corresponding Start button; selecting a device does not prompt. Stop, leaving focus, backgrounding the page, or shutdown stops media tracks and audio. Stale asynchronous requests cannot reactivate devices after cancellation. Browser permission preferences are managed by the browser.
-
-See [I/O principles](docs/IO_Principles.md) for product, engineering, and design guidance.
-
-## Search and sharing
-
-The homepage and eight tester pages have unique titles, descriptions, self-referencing canonicals, WebApplication structured data and social metadata. Their initial HTML includes route-specific explanations, measurement limitations and normal links to related tests inside the collapsed Info section in the upper-right corner. Info opens a scrollable guide without extending the workstation page. Selecting a related test closes Info and navigates within the same application. Modified clicks retain native link behavior. The disclosure and page links work without JavaScript; interactive testing requires JavaScript.
-
-`src/seo/pages.ts` is the source of truth for routes, copy and production URLs. The Vite SEO plugin generates the nine HTML entry files, `sitemap.xml` and `robots.txt` during the build. Assets remain shared, and nested pages use relative paths to those assets. `public/social-preview.png` is a 1200 × 630 capture of the workstation; regenerate it with `node scripts/create-social-preview.cjs` after a build, then build again to include the new image.
-
-For local navigation verification, run `npm run build` and `npm run verify:navigation`. The browser check uses a strict static server without an SPA fallback, testing direct tester entry, history, legacy links, page-session continuity, permissions, monitor timing, mobile Info and WebGL fallback under both `/` and GitHub Pages-style `/io/` paths. It requires local Playwright and Chromium, like the existing device verification scripts. Override discovery with `IO_PLAYWRIGHT_PATH` (package path) and `IO_CHROMIUM_PATH` (browser executable) if needed.
-
-When moving to another production address, change `SITE_URL` in `src/seo/pages.ts` and rebuild; canonicals, JSON-LD, Open Graph URLs, social image URLs, sitemap and robots output update together. Preserve the tester route structure and update Search Console and repository About to match.
+Icons are bundled locally from Lucide 0.468.0. See the [icon licenses](assets/icons/LICENSE).

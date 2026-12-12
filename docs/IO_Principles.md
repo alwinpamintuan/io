@@ -1,67 +1,43 @@
 # I/O engineering and design principles
 
-I/O is a static, client-side space for testing devices. The workstation is the interface: select a device in the scene or persistent icon dock, test it in focus, and return through the persistent home control. The I/O mark and current-view label provide orientation. Keep test actions together on a consistent control shelf and diagnostic information compact and legible.
+I/O is a static, client-side peripheral tester. The workstation is the interface. A device stays in the same scene as the user moves between the desk and the test.
 
-## Product and interaction
+## Adding a device
 
-- Support keyboard, mouse, monitor, webcam, controller, audio output, and microphone as distinct testers.
-- Make the workstation expressive and immediately explorable. Focus reveals the selected device's controls and observations without replacing its scene object. Keep the icon dock visible in every view so switching testers never requires a trip home.
-- Use one coherent icon family for navigation and actions. Explain controls before activation with tooltips on hover and keyboard focus, and touch-and-hold help that does not activate the action. Keep persistent text for useful values, orientation, and test status; reveal option names inside opened pickers. Use a named picker for monitor patterns.
-- Preserve legacy hash deep links, real static tester entry routes, browser Back/Forward, interruption during transitions, and an exact return to the resting workstation. In-app route navigation retains one shared scene and session state; refresh-rate entry uses the existing monitor timing tester.
-- Make selection and controls accessible through semantic HTML, visible focus, descriptive labels, and keyboard operation. Expose device navigation on narrow screens and in the WebGL fallback.
-- Preserve the minimal workstation by keeping tester descriptions and privacy information in a collapsed Info disclosure. Generate each entry page's semantic guide, unique metadata, self-referencing canonical and ordinary related-test links from one shared SEO configuration. Keep the guide in the initial HTML and usable with keyboard navigation. Hashes are compatibility links, not canonical search pages. Keep capabilities and privacy claims aligned with actual behavior; do not add analytics or thin guide pages for search traffic.
-- Escape remains testable keyboard input. Use explicit home navigation; native fullscreen exit retains its browser behavior.
-- Keyboard tested-key progress lasts for the page session, across focus changes, until Reset. Reserved browser or operating-system shortcuts cannot be guaranteed.
-- Controller display legends are presentation preferences. Standard mapping determines physical controls; unknown mappings use indexed diagnostics without implying a standard layout.
-- Monitor patterns are inspection tools. Keep their controls usable in fullscreen and preserve the test surface's aspect ratio.
-- Show webcam video in an adjacent viewing frame on wide screens and a separate frame below the camera on narrow screens, with contain-fit video and an explicit mirror preference. The camera remains mounted on the monitor. Keep preview placement separate from the common action shelf.
+1. Add a stable ID, name, icon, hint and prompt to `src/app/devices.ts`. Catalog order drives the dock, guided check and fallback navigation.
+2. Define the primary route and guide in `src/seo/pages.ts`. Reuse the device ID for alternate entry modes. Keep the guide, measurement limits and related links in the initial HTML. Each route needs a self-referencing canonical URL.
+3. Publish plain snapshots from an adapter. Connect it to focus, controls, measurements and cleanup in `DeviceInputManager`. Keep rendering code separate from capture and input sampling.
+4. Add the model, anchors and hit targets in `src/scene/devices/workstation.ts`. Define framing in `src/scene/focus.ts`. Regenerate `assets/devices.gltf` with `node scripts/author-devices.mjs` after changing the mesh source. Ship indexed positions and triangles and keep authoring topology in the script.
+5. Verify direct entry, history, interrupted navigation, input feedback, cleanup, compact dock overflow and fallback operation. Update the [usage guide](../README.md).
 
-## Visual design and space
+## Navigation and controls
 
-Prioritize coherent projection, silhouette, occlusion, grounding, line hierarchy, motion continuity, then fine detail.
+- Keep the I/O mark, view name, Home and device dock available throughout a session. Support scene picking, direct tester switches, legacy hashes, Back and Forward. Preserve keyboard progress and controller label preferences across switches.
+- Use semantic controls with accessible names, visible focus and keyboard operation. Explain icons on hover, focus and touch hold. Holding for help must suppress activation. Keep Escape available to the keyboard tester and preserve native fullscreen exit.
+- Group actions and measurements above the dock. Put longer explanations and privacy details in Info. Use an explicit selection for each guided step. Separate checked, skipped and unreviewed items. A checklist cannot establish hardware health.
+- Provide usable controls on narrow screens and when WebGL2 or a browser API is unavailable. Hiding a model in the overview must leave its tester accessible.
 
-- Write the public name as I/O and use consistent “I/O - Device Tester” page titles. Use a flat, filled graphite monogram with a negative-space slash and O counter; preserve its legibility at favicon size. Keep logo motion limited to brief, interruptible press feedback. Describe actions plainly and place measurement limits beside the relevant test in Info.
+## Scene and motion
 
-- Use a light pearl and graphite studio with a soft procedural WebGL light field, neutral hardware, and functional dark surfaces. Keep the workstation prominent. Keep the workstation comfortably below the header, with a clear lower area for navigation and test actions. Smooth authored forms, readable silhouettes, and subtle seams carry the design.
-- Use frosted functional surfaces for the header, dock, and control shelf. Preserve readable graphite text and icons, use system sans-serif for interface chrome and monospace for measurements, and keep picker options on a heavier surface. Provide solid alternatives for unsupported backdrop filtering, reduced transparency, and increased contrast.
-- Keep the monitor as the anchor, speakers balanced around it, keyboard in front, controller to the left, and mouse to the right. Give the cluster breathing room while keeping devices visually connected.
-- Use a short, visibly connected monitor support, grounded speakers and microphone, an integrated mouse shell, and readable controller controls.
-- Let matte diffuse shading define volume under one fixed upper-left directional light and ambient fill. Outer contours are stronger than seams; construction marks and small details remain subordinate. Keep ink, legends, diagnostic graphics, and monitor test surfaces unlit. Avoid dense blueprint grids, ornamental callouts, and photorealistic lighting.
-- The monitor may show a sparse calibration motif at rest; inspection patterns replace it completely.
-- All devices share one projection and world coordinate system. Units are centimeters: X right, Y rearward, Z up. Ground resting devices directly on a continuous shadow-receiving studio surface at Z=0. Keep the environment outside device roots, hit targets, and diagnostic bounds.
-- Keep canonical device roots separate from focus transforms and diagnostic anchors. Parent the webcam to its monitor mount. Resting contact shadows stay on their supports when a device lifts.
-- Anchor overlays and controller scopes to actual world geometry. Preserve clear silhouettes and avoid annotation overlap with controls.
-- Keep overview free of permanent viewport frames and background drafting. Hover or keyboard focus reveals one device label and its sparse, low-contrast field anchored to hardware geometry. Labels activate the same tester as the device and remain reachable by pointer. Hide overview annotations during focus and transitions.
-- Ground device bodies with a single bounded soft shadow map and restrained contact shadows on their supports. Keycaps do not cast individual shadows. Inspection modes isolate the hardware, and lighting never alters monitor patterns or diagnostic colors.
-- Optional device visibility is a presentation policy, separate from availability evidence. Keep core workstation objects and accessible testers; reframe reduced overviews modestly without moving canonical roots. Do not infer precise hardware presence from browser support or permission state.
-- Keep exact dimensions, camera poses, and line widths in the source, rather than duplicating tuning constants in documents.
+- Use one persistent Three.js scene, perspective camera and render loop. Work in centimeters with X right, Y rearward and Z up. Ground devices at Z=0. Keep the studio outside device roots, hit targets and measurement bounds.
+- Anchor the desk around the monitor with speakers on both sides, keyboard in front, controller on the left and mouse on the right. Parent the webcam to the monitor mount. Keep nearby hardware visible during inspection.
+- Use warm matte clay housings, soft bevels, diffuse lighting and contact shadows. Reserve depth for hardware. Use flat light controls, graphite text, blue interaction cues and green for observed inputs. Pair color with shape or text. Keep legends, diagnostics and test patterns unlit.
+- Reveal one clickable name beside the hovered or focused device. Hide overview labels during navigation. Project overlays from hardware anchors using full canvas coordinates. Leave room for controls and avoid covering the inspection area.
+- Move the camera between fixed devices. Reveal key legends, wheel tread, grilles and controller details on approach, including on small screens. Keep thumb caps distinct at rest. Bring out button contrast, inset rings and touchpad texture in focus.
+- Interrupt motion from the current pose and detail level. Guard completion callbacks with the navigation revision. Preserve continuity on resize and restore the resting pose on return. Keep feedback immediate. Use brief transitions and static effects with reduced motion.
 
-## Motion
+## Tester behavior
 
-- Move one shared camera continuously between overview and focus. Keep hover cues brief and restrained; avoid bounce, idle floating, and decorative motion.
-- The shader light field may shift with camera navigation; it is static at rest and under reduced motion. Keep it in the shared renderer and avoid separate clocks or continuous idle redraws.
-- Let the dock selection move continuously between devices. Use short, interruptible press and picker feedback anchored to controls, with immediate keyboard help and reduced-motion alternatives. Keep blur bounded to functional UI layers.
-- Keyboard navigation lets camera orientation lead the approach, then settles both together without a stop. Keep focused hardware close to its support.
-- Interrupt transitions from the current pose, with explicit state and revision guards. Resizing must preserve continuity.
-- Input feedback is immediate and restrained. Camera choreography must not delay testing or fabricate device activity.
-- Reduced motion uses brief controlled transitions and static input feedback. Show focus diagnostics when placement is stable and restore exact resting transforms on return.
+- Keep pressed and previously observed inputs distinct. Reset clears keyboard coverage. System shortcuts and missing keys can limit coverage.
+- Use one gamepad snapshot for the face, shoulders and sticks. Preview labels before connection. Apply the browser's standard mapping independently of the label choice. Show indexed diagnostics for unknown layouts.
+- Align the shoulder silhouette to the player's hands. Separate digital presses from trigger travel and stick clicks from movement. Preserve both axis values on diagonals. Reference rings do not establish dead zones.
+- Keep the monitor dark outside display patterns and speaker selection. Preserve pattern aspect ratio and fullscreen controls. Keep both speakers in frame and use short, conservative tones with a Stop control.
+- Fit webcam video beside the device on wide screens and below it on narrow screens. Preserve its aspect ratio and offer explicit mirroring.
 
-## Engineering
+## Performance, privacy and verification
 
-- Use one persistent Three.js scene, one shared world, one perspective camera, and one application render loop. Never recreate devices when entering focus.
-- Frame hardware above the action shelf while rendering the studio continuously behind the interface. Keep screen projection, pointer picking, and video anchors in the full canvas coordinate system.
-- Device adapters publish plain snapshots and never manipulate Three.js objects. Scene presentation consumes those snapshots.
-- Use explicit application state and transition revisions. Poll active devices through the shared clock; bound histories and reuse geometry buffers.
-- Retain TypeScript, Three.js, and small semantic DOM controls. Avoid large UI frameworks, dashboard/card layouts, unnecessary dependencies, and backend services.
-- Cap pixel ratio and skip idle redraws. Keep scene resources reusable and cleanup symmetric, including listeners, tracks, audio, pending requests, and context recovery.
-- Feature-detect browser APIs and provide usable fallback controls when rendering or a device capability is unavailable.
-- Keep authored mesh source and baked assets together; regenerate assets with `node scripts/author-devices.mjs` when control points change. Run `npm test`, `npm run typecheck`, and `npm run build` for application changes. Tests protect behavior and geometry invariants, not incidental screenshots or implementation details.
-- Keep automated coverage focused on app behavior: device lifecycles, navigation, session continuity, rendering invariants and fallback controls. Group related input cases into behavior scenarios. Do not add unit assertions for authored SEO copy, metadata formatting, sitemap entries or social-image dimensions.
-
-## Privacy and measurement honesty
-
-- Camera and microphone access starts only from explicit Start controls. Selection alone must never request permission.
-- Stop, leaving focus, backgrounding, and shutdown release media and audio. Canceled asynchronous requests cannot reactivate a device.
-- Keep observations in page memory. No analytics, uploads, recordings, persistent diagnostic storage, or external runtime assets.
-- Never present browser-derived measurements as direct hardware telemetry. Mouse event frequency is browser delivery; repaint cadence is browser timing; track settings are reported settings; microphone RMS is digital amplitude, not calibrated sound pressure.
-- Keep microphone input separate from output testing and never feed it into speakers. Use conservative, short output tones and an explicit Stop control.
+- Bound pixel ratio and drawing-buffer area. Cache the shadow map for fixed housings, invalidate it on visibility or context changes and exclude individual keycaps. Reuse buffers, bound histories and sleep the settled overview until invalidated.
+- Sample active devices on the shared clock. Keep measurements independent of decorative redraws. Release listeners, tracks, audio and GPU resources at the appropriate lifecycle boundary.
+- Request camera or microphone access only from an explicit Start action. Stop capture and audio on Stop, focus exit, backgrounding and shutdown. Ignore stale asynchronous completions. Never route microphone input to speakers.
+- Keep observations in page memory. Avoid analytics, uploads, recordings, persistent diagnostics and external runtime assets. Describe browser event delivery, repaint timing, reported track settings and digital RMS accurately. Never infer hardware availability from permission state alone.
+- Run `npm test`, `npm run typecheck` and `npm run build` for application changes. Use `npm run verify` for browser behavior. Test observable behavior, lifecycle and geometry invariants. Keep generated review evidence out of the repository.
