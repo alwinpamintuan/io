@@ -15,7 +15,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     if (process.env.IO_CAPTURE_DIR) {
       const directory = path.resolve(process.env.IO_CAPTURE_DIR); await fs.mkdir(directory, { recursive: true });
       const routes = [[null, ''], ['keyboard', 'keyboard-test/'], ['mouse', 'mouse-test/'], ['monitor', 'monitor-test/'], ['camera', 'webcam-test/'], ['controller', 'controller-test/'], ['audio', 'speaker-test/'], ['microphone', 'microphone-test/']];
-      for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844], ['small', 320, 568], ['user', 767, 1003]]) {
+      for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844], ['small', 320, 568], ['tablet', 767, 1003]]) {
         await page.setViewportSize({ width, height });
         for (const [device, route] of routes.filter(([device]) => ['desktop', 'mobile'].includes(name) || device === null || device === 'camera')) {
           await page.goto(server.url + '/' + route); await ready(page, device); await page.waitForTimeout(180);
@@ -44,8 +44,21 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const selected = await dock.getByRole('button', { name: 'Test keyboard', exact: true }).boundingBox();
     const indicator = await dock.locator('.dock-selection').boundingBox();
     assert.ok(Math.abs(selected.x - indicator.x) < 1 && Math.abs(selected.width - indicator.width) < 1);
+    await page.getByRole('button', { name: 'Highlight the next untested key' }).click();
+    await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('Next   Escape'));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('Next   F1'));
+    await page.getByRole('button', { name: 'Reset keyboard test' }).click();
     await page.keyboard.press('a');
     await dock.getByRole('button', { name: 'Test mouse', exact: true }).click(); await ready(page, 'mouse');
+    await page.mouse.move(600, 350);
+    await page.mouse.down();
+    const left = page.locator('.button-states span').first();
+    assert.equal(await left.getAttribute('data-state'), 'held');
+    await page.mouse.up();
+    assert.equal(await left.getAttribute('data-state'), 'tested');
+    await page.getByRole('button', { name: 'Reset mouse test' }).click();
+    assert.equal(await left.getAttribute('data-state'), 'untested');
     await dock.getByRole('button', { name: 'Test keyboard', exact: true }).click(); await ready(page, 'keyboard');
     await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('1 detected'));
     const reset = page.getByRole('button', { name: 'Reset keyboard test', exact: true });
@@ -75,6 +88,61 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const menu = await page.locator('.pattern-options').boundingBox();
     assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y >= 0 && menu.y + menu.height <= 844);
     await page.keyboard.press('Escape'); assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+    await page.evaluate(() => {
+      const pad = {
+        index: 0, id: 'Test pad', connected: false, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, i) => ({
+          pressed: i === 4, value: i === 4 ? 1 : i === 7 ? .68 : 0,
+        })),
+      };
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    });
+    await dock.getByRole('button', { name: 'Test controller', exact: true }).click();
+    await ready(page, 'controller');
+    const shoulders = page.locator('.controller-shoulders');
+    const styles = page.getByRole('combobox', { name: 'Controller legend style' });
+    const stickLabels = page.locator('.controller-stick text');
+    const choose = async name => {
+      await styles.click();
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    for (const [style, labels] of [['Xbox', ['LS', 'RS']], ['PlayStation', ['L3', 'R3']], ['Neutral', ['L', 'R']]]) {
+      await choose(style);
+      assert.deepEqual(await stickLabels.allTextContents(), labels);
+      assert.equal(await shoulders.locator('.bumper text').first().textContent(), style === 'Xbox' ? 'LB' : 'L1');
+    }
+    await page.evaluate(() => { navigator.getGamepads()[0].connected = true; });
+    await page.getByRole('img', { name: 'L1 pressed, L2 0%, R1 released, R2 68%' }).waitFor();
+    const area = await shoulders.boundingBox();
+    assert.ok(area.x > 0 && area.x + area.width < 390 && area.y > 66);
+    await choose('Xbox');
+    assert.equal(await shoulders.getAttribute('aria-label'), 'LB pressed, LT 0%, RB released, RT 68%');
+    await page.evaluate(() => {
+      const pad = navigator.getGamepads()[0];
+      pad.axes = [.5, -.75, 0, 0];
+      pad.buttons[10].pressed = true;
+    });
+    await page.getByRole('img', { name: 'LS stick, X 0.500, Y -0.750, pressed' }).waitFor();
+    assert.equal(await page.locator('.stick-cap.moving.pressed').count(), 1);
+    await page.evaluate(() => { navigator.getGamepads()[0].mapping = ''; });
+    await shoulders.waitFor({ state: 'hidden' });
+    await page.locator('.indexed-controls').waitFor();
+    assert.equal(await styles.isVisible(), false);
+    assert.equal(await stickLabels.first().isVisible(), false);
+    await page.evaluate(() => { navigator.getGamepads()[0].mapping = 'standard'; });
+    await shoulders.waitFor();
+    await page.evaluate(() => { navigator.getGamepads()[0].connected = false; });
+    await page.waitForFunction(() => document.querySelector('.controller-shoulders .percentage').textContent === '—');
+    assert.equal(await shoulders.locator('.pressed').count(), 0);
+    await page.getByRole('img', { name: 'LS stick, axes unavailable, click unavailable' }).waitFor();
+    assert.equal(await page.locator('.stick-cap.moving, .stick-cap.pressed').count(), 0);
+    await home.click(); await ready(page, null);
+    assert.equal(await shoulders.isVisible(), false);
+    await dock.getByRole('button', { name: 'Test controller', exact: true }).click();
+    await ready(page, 'controller');
+    assert.equal((await styles.textContent()).trim(), 'Xbox');
+    assert.deepEqual(await stickLabels.allTextContents(), ['LS', 'RS']);
+
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     mobile.on('pageerror', error => errors.push(error.message));
     await mobile.goto(server.url); await ready(mobile, null);
@@ -91,6 +159,6 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const smallDock = await mobile.getByRole('navigation', { name: 'Peripheral tests' }).boundingBox();
     assert.ok(smallDock.x >= 0 && smallDock.x + smallDock.width <= 320 && smallDock.height < 70);
     assert.deepEqual(errors, []);
-    console.log('Control checks passed: persistent dock, session continuity, hover/focus help, keyboard pattern selection, fullscreen help, mobile picker bounds, idle media actions and touch-and-hold help.');
+    console.log('Control checks passed: persistent dock, session continuity, controller mapping and disconnect, hover/focus help, keyboard pattern selection, fullscreen help, mobile picker bounds, idle media actions and touch-and-hold help.');
   } finally { if (browser) await browser.close(); await server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

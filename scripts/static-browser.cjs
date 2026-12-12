@@ -21,11 +21,8 @@ async function startStaticServer() {
 }
 
 async function launchBrowser() {
-  const runtime = process.env.IO_PLAYWRIGHT_PATH || path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
-  const { chromium } = require(runtime);
-  if (process.env.IO_CHROMIUM_PATH) return chromium.launch({ headless: true, executablePath: process.env.IO_CHROMIUM_PATH });
-  const directory = path.join(process.env.LOCALAPPDATA, 'ms-playwright');
-  const installed = fs.readdirSync(directory).filter(name => /^chromium-\d+$/.test(name)).sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]))[0];
-  return chromium.launch({ headless: true, executablePath: path.join(directory, installed, 'chrome-win64/chrome.exe') });
+  const { chromium } = require(process.env.IO_PLAYWRIGHT_PATH || 'playwright');
+  return chromium.launch({ headless: true, executablePath: process.env.IO_CHROMIUM_PATH });
 }
+
 module.exports = { startStaticServer, launchBrowser };

@@ -35,6 +35,21 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     assert.ok(nojs.url().endsWith('/io/mouse-test/'));
     assert.equal(await nojs.locator('.site-info').getAttribute('open'), null);
     await nojs.close();
+    await page.goto(server.url + '/io/');
+    await page.getByRole('button', { name: 'Start guided check' }).click();
+    const devices = await page.locator('nav button[data-device]').evaluateAll(buttons => buttons.map(b => b.dataset.device));
+    for (const device of devices) {
+      await ready(page, device);
+      if (device === 'keyboard') {
+        await page.keyboard.press('a');
+        await page.waitForFunction(() => document.querySelector('.instrument progress').value === 1);
+      }
+      await page.getByRole('button', { name: device === 'keyboard' ? 'Checked' : 'Skip', exact: true }).click();
+    }
+    await ready(page, null);
+    assert.deepEqual(await page.locator('dialog dd').allTextContents(), devices.map(id => id === 'keyboard' ? 'Checked' : 'Skipped'));
+    assert.equal(await page.evaluate(() => window.captureRequests), 0);
+    await page.getByRole('button', { name: 'Done' }).click();
     await page.goto(server.url + '/io/keyboard-test/'); await ready(page, 'keyboard');
     await page.evaluate(() => { window.originalCanvas = document.querySelector('#scene'); window.sessionToken = 'same app'; });
     await page.keyboard.press('a');
