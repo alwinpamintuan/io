@@ -2,35 +2,41 @@ import { Vector3 } from 'three';
 import type { DeviceId } from '../app/state';
 import type { CameraPose } from './CameraRig';
 
-export const FOCUS_DURATION: Record<DeviceId, number> = {
-  keyboard: 0.64, mouse: 0.6, monitor: 0.68, camera: 0.64, controller: 0.62, audio: 0.6, microphone: 0.6,
-};
-export const FOCUS_LIFT: Record<DeviceId, number> = {
-  keyboard: 1, mouse: 2, monitor: 0, camera: 0, controller: 3.5, audio: 0.6, microphone: 1,
-};
-export const FOCUS_YAW: Record<DeviceId, number> = {
-  keyboard: 4, mouse: -4, monitor: 0, camera: 0, controller: 11, audio: 0, microphone: 0,
+interface FocusProfile {
+  duration: number;
+  offset: [number, number, number];
+  minAspect: number;
+  fov?: number;
+  wideX?: number;
+  narrowZ?: number;
+}
+
+// The two lateral scopes require the full width of a landscape test area.
+export const CONTROLLER_WIDE_ASPECT = 1.5;
+
+// One profile per physical tester, including room for its diagnostic graphics.
+export const FOCUS: Record<DeviceId, FocusProfile> = {
+  keyboard: { duration: .48, offset: [1, -36, 54], minAspect: 1.6, fov: 27 },
+  mouse: { duration: .42, offset: [-12, -27, 29], minAspect: 1.15, wideX: 2 },
+  monitor: { duration: .46, offset: [0, -84, 0], minAspect: 1.25 },
+  camera: { duration: .46, offset: [0, -34, 3], minAspect: 1.6, fov: 31, wideX: 7, narrowZ: -7 },
+  controller: { duration: .46, offset: [-3.1, -16, 40], minAspect: .76, wideX: 5.1 },
+  audio: { duration: .42, offset: [0, -120, 22], minAspect: 1.36 },
+  microphone: { duration: .42, offset: [10, -34, 14], minAspect: 1.3, wideX: 3 },
 };
 
-// Focus poses tuned for readable devices under the shared camera.
 export function focusPose(id: DeviceId, target: Vector3, aspect: number): CameraPose {
-  const offsets: Record<DeviceId, Vector3> = {
-    keyboard: new Vector3(0, -20, 58), mouse: new Vector3(-9, -23, 24),
-    monitor: new Vector3(0, -64, 0), camera: new Vector3(0, -34, 3),
-    controller: new Vector3(-6, -22, 32), audio: new Vector3(-2, -145, 25), microphone: new Vector3(-2, -31, 13),
-  };
-  const fov = id === 'keyboard' ? 27 : id === 'camera' ? 31 : 30;
-  const offset = offsets[id].clone();
-  // Named narrow band keeps the selected device inside the viewport.
-  const narrowBand = id === 'audio' ? 1.25 : id === 'controller' ? 1.35 : 1.6;
-  if (aspect < narrowBand) offset.multiplyScalar(narrowBand / Math.max(0.3, aspect));
+  const profile = FOCUS[id];
+  const offset = new Vector3(...profile.offset);
+  if (aspect < profile.minAspect) offset.multiplyScalar(profile.minAspect / Math.max(.3, aspect));
   const framing = target.clone();
-  if (id === 'camera' && aspect < 1.2) framing.z -= 7;
-  if (aspect >= 1.2) {
-    if (id === 'mouse') { framing.x += 5; }
-    if (id === 'controller') { framing.x += 4; }
-    if (id === 'microphone') framing.x += 5;
-    if (id === 'camera') framing.x += 7;
+  const narrow = aspect < (id === 'controller' ? CONTROLLER_WIDE_ASPECT : 1.2);
+  if (id === 'controller' && narrow) {
+    // In portrait the two stick scopes sit between the handles.
+    offset.multiplyScalar(1.14);
+    framing.y -= .78;
   }
-  return { position: framing.clone().add(offset), target: framing, fov, roll: 0 };
+  if (narrow) framing.z += profile.narrowZ ?? 0;
+  else framing.x += profile.wideX ?? 0;
+  return { position: framing.clone().add(offset), target: framing, fov: profile.fov ?? 30, roll: 0 };
 }

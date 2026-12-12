@@ -9,7 +9,14 @@ export class RenderLoop {
   private previousMs: number | null = null;
   private running = false;
 
-  constructor(private readonly update: (time: FrameTime) => void) {}
+  constructor(private readonly update: (time: FrameTime) => boolean | void) {}
+
+  // Idle views return false. Events can restart the clock without a stale delta.
+  readonly wake = (): void => {
+    if (this.running && !document.hidden && this.requestId === null) {
+      this.requestId = requestAnimationFrame(this.frame);
+    }
+  };
 
   start(): void {
     if (this.running) return;
@@ -32,14 +39,15 @@ export class RenderLoop {
 
   private readonly onVisibilityChange = (): void => {
     this.cancelFrame();
-    if (this.running && !document.hidden) this.requestId = requestAnimationFrame(this.frame);
+    this.wake();
   };
 
   private readonly frame = (nowMs: number): void => {
     this.requestId = null;
     const deltaSeconds = this.previousMs === null ? 0 : Math.max(0, (nowMs - this.previousMs) / 1000);
     this.previousMs = nowMs;
-    this.update({ nowMs, deltaSeconds });
-    if (this.running && !document.hidden) this.requestId = requestAnimationFrame(this.frame);
+    const keepRunning = this.update({ nowMs, deltaSeconds });
+    if (keepRunning !== false) this.wake();
+    else if (this.requestId === null) this.previousMs = null;
   };
 }

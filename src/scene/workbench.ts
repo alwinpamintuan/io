@@ -1,4 +1,4 @@
-import { AmbientLight, DirectionalLight, Group, Mesh, PlaneGeometry, ShadowMaterial, PCFShadowMap } from 'three';
+import { HemisphereLight, DirectionalLight, Group, Mesh, PlaneGeometry, ShadowMaterial, PCFShadowMap } from 'three';
 import type { Camera, WebGLRenderer } from 'three';
 import { createStudioBackdrop } from './StudioBackdrop';
 
@@ -7,12 +7,13 @@ export function createWorkbench(renderer: WebGLRenderer, inspection = false, noS
   const root = new Group(); root.name = 'Workbench';
   const backdrop = createStudioBackdrop(); backdrop.object.visible = !inspection;
   const geometry = new PlaneGeometry(2000, 2000);
-  const material = new ShadowMaterial({ color: 0x515b69, opacity: .32, depthWrite: false });
+  const material = new ShadowMaterial({ color: 0x3b3841, opacity: .25, depthWrite: false });
   const surface = new Mesh(geometry, material); surface.name = 'SupportSurface';
   surface.receiveShadow = !inspection && !noShadow; surface.visible = !inspection && !noShadow;
-  const fill = new AmbientLight(0xffffff, 2.1);
-  const key = new DirectionalLight(0xffffff, 1.7);
-  key.position.set(-65, -35, 100);
+  const fill = new HemisphereLight(0xfffefd, 0xadacb2, 1.83);
+  fill.position.set(0, 0, 1);
+  const key = new DirectionalLight(0xffffff, 1.63);
+  key.position.set(-56, -74, 100);
   key.target.position.set(0, -8, 0);
   key.castShadow = !inspection && !noShadow;
   key.shadow.mapSize.set(1024, 1024);
@@ -20,7 +21,7 @@ export function createWorkbench(renderer: WebGLRenderer, inspection = false, noS
   key.shadow.camera.up.set(0, 0, 1);
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias = -0.0003; key.shadow.normalBias = 0.15;
-  key.shadow.radius = 2;
+  key.shadow.radius = 14;
   key.shadow.intensity = 0.4;
   renderer.shadowMap.enabled = key.castShadow;
   renderer.shadowMap.type = PCFShadowMap;

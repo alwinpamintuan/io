@@ -1,8 +1,13 @@
+import { DEVICE_IDS } from './devices';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRouter } from './router';
 import type { RouteBrowser } from './router';
 import { SceneStore } from './state';
 import { SEO_PAGES, pageForDevice } from '../seo/pages';
+
+it.each(DEVICE_IDS)('provides a direct entry for the %s dock destination', id => {
+  expect(pageForDevice(id).device).toBe(id);
+});
 
 const ENTRY_ROUTES = [
   ['', null], ['keyboard-test', 'keyboard'], ['mouse-test', 'mouse'], ['controller-test', 'controller'],

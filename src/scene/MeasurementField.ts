@@ -4,25 +4,6 @@ import type { DeviceId } from '../app/state';
 import { GraphicLines } from './lines';
 
 const segment = (x: number, y: number, xx: number, yy: number) => [new Vector3(x, y, .025), new Vector3(xx, yy, .025)];
-export function controllerCalibration(aspect: number) {
-  return aspect < 1.2 ? { centers: [-3, 4], y: -10, radius: 1.7 } : { centers: [11, 18], y: -1, radius: 1.9 };
-}
-function controllerField(aspect: number): Vector3[] {
-  const { centers, y, radius } = controllerCalibration(aspect);
-  return centers.flatMap(x => [...calibrationRing(x, y, radius), ...calibrationRing(x, y, radius / 10),
-    ...calibrationRing(x, y, radius * .25),
-    ...Array.from({ length: 12 }, (_, i) => {
-      const a = i / 12 * Math.PI * 2;
-      return segment(x + Math.cos(a) * radius, y + Math.sin(a) * radius,
-        x + Math.cos(a) * (radius + .18), y + Math.sin(a) * (radius + .18));
-    }).flat(),
-    ...segment(x - radius - .3, y, x + radius + .3, y), ...segment(x, y - radius - .3, x, y + radius + .3)]);
-}
-export function calibrationRing(x: number, y: number, radius: number): Vector3[] {
-  return Array.from({ length: 48 }, (_, i) => segment(
-    x + Math.cos(i / 48 * Math.PI * 2) * radius, y + Math.sin(i / 48 * Math.PI * 2) * radius,
-    x + Math.cos((i + 1) / 48 * Math.PI * 2) * radius, y + Math.sin((i + 1) / 48 * Math.PI * 2) * radius)).flat();
-}
 
 /** Localized desk drafting; never a viewport-wide grid or fabricated activity. */
 export class MeasurementField {
@@ -41,13 +22,7 @@ export class MeasurementField {
       ...Array.from({ length: 9 }, (_, i) => segment(5, -8 + i * 2, 17, -8 + i * 2)).flat()];
     attach('mouse', visuals.get('mouse')!, mouse);
     attach('keyboard', visuals.get('keyboard')!, [...segment(-23, -8, -20, -8), ...segment(20, -8, 23, -8)]);
-    const controller = attach('controller', visuals.get('controller')!, controllerField(1.6));
-    controller.object.position.z = 3;
-    // Calibration is a readable test surface, stronger than desk drafting.
-    controller.object.material.linewidth = 1.2;
-    controller.object.material.opacity = .65;
-    controller.object.material.alphaToCoverage = false;
-    attach('audio', drivers[0]!, [...segment(4, 0, 22, 0), ...[6, 10, 14, 18, 22].flatMap(x => segment(x, -.3, x, .3))]);
+    attach('audio', drivers[0]!, [...segment(4, 0, 18, 0), ...[6, 10, 14, 18].flatMap(x => segment(x, -.3, x, .3))]);
     const microphone = attach('microphone', mic, [...segment(0, 0, 21, 0), ...[5, 10, 15, 20].flatMap(x => segment(x, -.25, x, .25))]);
     microphone.object.rotation.x = Math.PI / 2;
   }
@@ -56,7 +31,6 @@ export class MeasurementField {
   }
   resize(width: number, height: number): void {
     this.fields.forEach(f => f.resize(width, height));
-    this.fields.get('controller')!.setPoints(controllerField(width / Math.max(1, height)));
   }
   dispose(): void { this.fields.forEach(f => { f.object.removeFromParent(); f.dispose(); }); this.root.removeFromParent(); }
 }

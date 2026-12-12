@@ -1,37 +1,50 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 import source from '../../../assets/devices.gltf?raw';
 import { GraphicSolid } from './primitives';
 import type { Materials } from './primitives';
 
-// The bundled glTF has one baked POSITION primitive per semantic part. Keep the
-// authored polygon metadata only for view-dependent ink; never rebuild its mesh.
+// The authoring script packs aligned Float32 positions and Uint16 indices.
 const asset = JSON.parse(source) as {
-  buffers: { uri: string }[]; bufferViews: { byteOffset: number; byteLength: number }[];
+  buffers: { uri: string }[];
+  bufferViews: { byteOffset: number }[];
   accessors: { bufferView: number; count: number }[];
-  meshes: { name: string; primitives: { attributes: { POSITION: number } }[]; extras: {
-    vertices: [number, number, number][]; faces: { indices: number[]; role: keyof Materials }[];
-    groups: { start: number; count: number; role: keyof Materials }[];
-  } }[];
+  meshes: { name: string; primitives: { attributes: { POSITION: number }; indices: number }[] }[];
 };
 const bytes = Uint8Array.from(atob(asset.buffers[0]!.uri.split(',')[1]!), c => c.charCodeAt(0));
+const finishes: Record<string, keyof Materials> = {
+  'mouse.shell': 'paper', 'mouse.wheel': 'secondary', 'mouse.wheel_well': 'ink', 'mouse.underside': 'ink',
+  'mouse.side_button_1': 'sideDeep', 'mouse.side_button_2': 'sideDeep',
+  'controller.bridge': 'sideLight', 'controller.pad_frame': 'secondary', 'controller.mount': 'sideLight',
+  'controller.stick_well': 'ink', 'controller.stick': 'secondary', 'controller.menu': 'secondary',
+  'controller.dpad_seat': 'sideLight', 'controller.hub': 'secondary', 'controller.home': 'secondary',
+  'controller.face_seat': 'sideDeep', 'controller.face_button': 'secondary',
+  'controller.dpad': 'secondary', 'controller.trigger': 'secondary', 'controller.shoulder': 'secondary',
+  'monitor.display': 'ink', 'monitor.power': 'accent', 'monitor.junction': 'sideDeep',
+  'monitor.stem': 'sideLight',
+  'keyboard.deck': 'sideLight',
+  'keyboard.dial': 'paper', 'keyboard.marker': 'secondary',
+  'controller.pad': 'sideLight',
+  'webcam.glass': 'graphite', 'webcam.light': 'ink',
+  'microphone.light': 'ink', 'microphone.base': 'sideLight', 'microphone.grille': 'secondary',
+  'microphone.body': 'sideDeep',
+  'webcam.hinge': 'secondary', 'webcam.lens_outer': 'secondary', 'webcam.lens_ring': 'sideDeep',
+  'webcam.lens_center': 'ink', 'microphone.collar': 'sideLight',
+  'microphone.stem': 'sideLight', 'speaker.base': 'sideLight',
+  'speaker.woofer': 'sideDeep', 'speaker.woofer_center': 'graphite', 'speaker.tweeter': 'graphite',
+};
+
 export function authoredPart(name: string, materials: Materials, flat: boolean): GraphicSolid {
-  const part = asset.meshes.find(mesh => mesh.name === name);
-  if (!part) throw new Error(`Missing authored part: ${name}`);
-  const accessor = asset.accessors[part.primitives[0]!.attributes.POSITION]!;
-  const view = asset.bufferViews[accessor.bufferView]!;
+  const primitive = asset.meshes.find(mesh => mesh.name === name)?.primitives[0];
+  if (!primitive) throw new Error('Missing authored part: ' + name);
+  const pos = asset.accessors[primitive.attributes.POSITION]!;
+  const idx = asset.accessors[primitive.indices]!;
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(bytes.buffer, view.byteOffset, accessor.count * 3).slice(), 3));
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(bytes.buffer,
+    asset.bufferViews[pos.bufferView]!.byteOffset, pos.count * 3), 3));
+  geometry.setIndex(new BufferAttribute(new Uint16Array(bytes.buffer,
+    asset.bufferViews[idx.bufferView]!.byteOffset, idx.count), 1));
   geometry.computeVertexNormals();
-  const roles = [...new Set(part.extras.faces.map(face => flat ? 'paper' as const : face.role))];
-  part.extras.groups.forEach(group => geometry.addGroup(group.start, group.count, roles.indexOf(flat ? 'paper' : group.role)));
-  const solid = new GraphicSolid({ vertices: part.extras.vertices.map(v => new Vector3(...v)), faces: part.extras.faces.map(f => ({ indices: f.indices, material: materials[flat ? 'paper' : f.role] })) }, materials.paper, flat, geometry);
-  // Bevel bands and driver assemblies read through value, rather than a black
-  // line around every surface. Explicit bezel/seam lines remain where useful.
-  solid.object.userData.silhouetteOnly = true;
-  if (!/(shell|chassis|panel|cabinet|capsule|housing|foot|base)$/.test(name)) {
-    solid.silhouette.object.material.linewidth = 0.65;
-    solid.silhouette.object.material.color.set(0x5d5d58);
-  }
-  solid.object.name = name; solid.mesh.name = name;
+  const solid = new GraphicSolid(geometry, materials[flat ? 'paper' : finishes[name] ?? 'paper'], flat);
+  solid.object.name = solid.mesh.name = name;
   return solid;
 }

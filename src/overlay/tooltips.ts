@@ -15,20 +15,27 @@ export function installTooltips(): () => void {
     }
     active = null;
   };
-  const show = (element: HTMLElement, instant = false) => {
+  const show = (element: HTMLElement, instant = false, pointer = false) => {
     hide(); if (!element.isConnected || element.hidden) return;
     active = element; tip.dataset.instant = String(instant); lastShown = performance.now();
-    tip.textContent = element.dataset.tooltip ?? ''; tip.hidden = false;
+    const dock = element.closest('nav');
+    const caption = pointer && dock ? element.querySelector('span')?.textContent : null;
+    tip.textContent = caption ?? element.dataset.tooltip ?? '';
+    tip.classList.toggle('dock-caption', !!caption);
+    tip.hidden = false;
     element.setAttribute('aria-describedby', [element.getAttribute('aria-describedby'), tip.id].filter(Boolean).join(' '));
     const box = element.getBoundingClientRect();
     tip.style.left = `${Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, box.left + box.width / 2 - tip.offsetWidth / 2))}px`;
-    tip.style.top = `${Math.max(12, Math.min(innerHeight - tip.offsetHeight - 12, box.top > tip.offsetHeight + 18 ? box.top - tip.offsetHeight - 10 : box.bottom + 10))}px`;
+    const top = dock?.getBoundingClientRect().top ?? box.top;
+    const y = top > tip.offsetHeight + 18 ? top - tip.offsetHeight - 8 : box.bottom + 8;
+    tip.style.top = Math.max(12, Math.min(innerHeight - tip.offsetHeight - 12, y)) + 'px';
   };
+  const dockDelay = (element: HTMLElement) => element.closest('nav') ? 120 : 280;
   const over = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
     const element = target(event.target); if (!element || element.contains(event.relatedTarget as Node | null) || element === active) return;
     const recent = performance.now() - lastShown < 700;
-    hide(); if (recent) show(element, true); else timer = setTimeout(() => show(element), 280);
+    hide(); if (recent) show(element, true, true); else timer = setTimeout(() => show(element, false, true), dockDelay(element));
   };
   const out = (event: PointerEvent) => {
     const element = target(event.target);
@@ -49,7 +56,13 @@ export function installTooltips(): () => void {
   };
   const menu = (event: Event) => { if (suppressed && suppressed.contains(event.target as Node)) event.preventDefault(); };
   const key = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
-  const fullscreen = () => { hide(); (document.fullscreenElement ?? document.body).append(tip); };
+  const fullscreen = () => {
+    const container = document.fullscreenElement ?? document.body;
+    const focused = target(document.activeElement);
+    hide();
+    container.append(tip);
+    if (focused && container.contains(focused)) show(focused, true);
+  };
   document.addEventListener('pointerover', over); document.addEventListener('pointerout', out);
   document.addEventListener('focusin', focus); document.addEventListener('focusout', blur);
   document.addEventListener('pointerdown', down); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);

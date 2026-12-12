@@ -1,27 +1,35 @@
+import { DEVICES } from '../app/devices';
 import type { DeviceId } from '../app/state';
 import { icon, explain } from './icons';
 
 const ICONS: Record<string, string> = {
-  Reset: 'rotate-ccw', Mirror: 'flip-horizontal', 'Start camera': 'camera', 'Start microphone': 'mic',
+  'Next key': 'keyboard', Reset: 'rotate-ccw', Mirror: 'flip-horizontal', 'Start camera': 'camera', 'Start microphone': 'mic',
   Stop: 'square', 'Stop tone': 'square', Haptics: 'waves', left: 'headphones', right: 'headphones', both: 'volume-2',
   Fullscreen: 'maximize', 'Exit fullscreen': 'minimize', 'Previous pattern': 'arrow-left', 'Next pattern': 'arrow-right',
   'Pause motion': 'pause', 'Resume motion': 'play',
+};
+const PATTERN_SAMPLES: Record<string, string> = {
+  white: '#fff', black: '#000', red: '#f00', green: '#0f0', blue: '#00f', gray: '#808080',
+  gradient: 'linear-gradient(90deg,black,white)',
+  'near-black': 'linear-gradient(90deg,#000 33%,#111 33% 66%,#222 66%)',
+  'near-white': 'linear-gradient(90deg,#ddd 33%,#eee 33% 66%,#fff 66%)',
+  'color-ramps': 'linear-gradient(90deg,#000,transparent),linear-gradient(#f00 33%,#0f0 33% 66%,#00f 66%)',
+  checkerboard: 'repeating-conic-gradient(black 0 25%,white 0 50%) 0 0/8px 8px',
+  'horizontal-lines': 'repeating-linear-gradient(black 0 2px,white 2px 4px)',
+  'vertical-lines': 'repeating-linear-gradient(90deg,black 0 2px,white 2px 4px)',
 };
 const PATTERN_ICONS: Record<string, string> = {
   white: 'sun', black: 'moon', gray: 'contrast', red: 'palette', green: 'palette', blue: 'palette',
   gradient: 'contrast', 'near-black': 'moon', 'near-white': 'sun', 'color-ramps': 'palette',
   grid: 'grid-3x3', checkerboard: 'grid-3x3', 'horizontal-lines': 'rows-3', 'vertical-lines': 'columns-3', motion: 'waves', timing: 'timer',
 };
-const DEVICE_ICONS: Record<DeviceId, string> = { keyboard: 'keyboard', mouse: 'mouse', monitor: 'monitor', camera: 'webcam', controller: 'gamepad-2', audio: 'volume-2', microphone: 'mic' };
-const DEVICE_HINTS: Record<DeviceId, string> = {
-  keyboard: 'Keyboard · test keys and combinations', mouse: 'Mouse · test buttons, wheel and movement',
-  monitor: 'Monitor · inspect pixels, color and motion', camera: 'Webcam · preview your local camera',
-  controller: 'Controller · test buttons and sticks', audio: 'Speakers · test left and right output', microphone: 'Microphone · test local input levels',
-};
 export function designDeviceButton(button: HTMLButtonElement, id: DeviceId): void {
-  button.replaceChildren(icon(DEVICE_ICONS[id])); button.ariaLabel = `Test ${id}`;
+  const { name, icon: symbol, hint } = DEVICES[id];
+  const caption = document.createElement('span');
+  caption.textContent = name;
+  button.replaceChildren(icon(symbol), caption); button.ariaLabel = `Test ${id}`;
   button.dataset.device = id;
-  explain(button, DEVICE_HINTS[id]);
+  explain(button, name + ' \u00b7 ' + hint);
 }
 
 export function updateDockSelection(nav: HTMLElement, device: DeviceId | null): void {
@@ -32,6 +40,9 @@ export function updateDockSelection(nav: HTMLElement, device: DeviceId | null): 
   const selected = buttons.find(button => button.dataset.device === device), first = buttons[0];
   indicator.style.opacity = selected ? '1' : '0';
   if (!selected || !first) return;
+  if (selected.offsetLeft < nav.scrollLeft || selected.offsetLeft + selected.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+    nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2;
+  }
   indicator.style.left = `${first.offsetLeft}px`; indicator.style.top = `${selected.offsetTop}px`;
   indicator.style.width = `${selected.offsetWidth}px`; indicator.style.height = `${selected.offsetHeight}px`;
   indicator.style.transform = `translateX(${selected.offsetLeft - first.offsetLeft}px)`;
@@ -40,12 +51,18 @@ export function updateDockSelection(nav: HTMLElement, device: DeviceId | null): 
 export function designButton(button: HTMLButtonElement, label: string, name = label): void {
   button.classList.add('glyph-control'); button.ariaLabel = name; explain(button, name);
   button.replaceChildren(icon(ICONS[label] ?? 'settings-2'));
-  if (label === 'left' || label === 'right') {
-    const side = document.createElement('span'); side.className = 'channel-indicator'; side.ariaHidden = 'true'; side.textContent = label === 'left' ? 'L' : 'R'; button.append(side);
+  if (['Start camera', 'Start microphone', 'Stop', 'Reset', 'Next key'].includes(label)) {
+    button.classList.add('labeled-action');
+    button.classList.toggle('secondary-action', label === 'Reset');
+    button.append(label.startsWith('Start') ? 'Start' : label);
+  }
+  if (['left','right','both'].includes(label)) {
+    button.classList.add('labeled-channel');
+    button.append(label[0]!.toUpperCase() + label.slice(1));
   }
 }
 
-interface Choice { root: HTMLDivElement; trigger: HTMLButtonElement; list: HTMLDivElement; signature: string; patterns: boolean }
+interface Choice { root: HTMLDivElement; trigger: HTMLButtonElement; list: HTMLDivElement; signature: string; displayed?: string; patterns: boolean }
 const choices = new WeakMap<HTMLSelectElement, Choice>();
 let nextId = 0;
 
@@ -88,20 +105,29 @@ export function syncChoices(parent: HTMLElement): void {
     trigger.disabled = select.disabled;
     const value = select.selectedOptions[0]?.textContent ?? '—';
     const label = select.ariaLabel ?? 'Choose an option';
+    const signature = [...select.options].map(o => `${o.value}:${o.textContent}`).join('|');
+    const displayed = JSON.stringify([label, signature, select.value, select.disabled]);
+    if (choice.displayed === displayed) return;
+    choice.displayed = displayed;
     const direction = { right: 'arrow-right', left: 'arrow-left', up: 'arrow-left', down: 'arrow-right' }[value];
     const name = patterns ? PATTERN_ICONS[select.value] ?? 'monitor' : label === 'Tone frequency' ? 'audio-lines' : label.startsWith('Motion speed') ? 'gauge' : label === 'Motion direction' ? direction ?? 'arrow-right' : label === 'Connected controller' ? 'gamepad-2' : 'settings-2';
     const symbol = icon(name); if (label === 'Motion direction' && (value === 'up' || value === 'down')) symbol.style.transform = 'rotate(90deg)';
     trigger.replaceChildren(symbol);
     if (label === 'Tone frequency' || label.startsWith('Motion speed')) { const number = document.createElement('span'); number.textContent = label === 'Tone frequency' ? `${value} Hz` : value; trigger.append(number); }
+    if (label === 'Controller legend style') trigger.append(value);
     trigger.append(icon('chevron-down'));
     explain(trigger, `${label}: ${value === '—' ? 'No device detected' : value}`);
-    const signature = [...select.options].map(o => `${o.value}:${o.textContent}`).join('|');
     if (signature !== choice.signature) {
       choice.signature = signature; list.replaceChildren();
       [...select.options].forEach(option => {
         const button = document.createElement('button'); button.type = 'button'; button.dataset.value = option.value;
         button.ariaLabel = patterns ? `${option.value} pattern` : option.textContent;
         button.className = patterns ? 'pattern-glyph' : 'choice-option';
+        const sample = PATTERN_SAMPLES[option.value];
+        if (patterns && sample) {
+          button.classList.add('sample');
+          button.style.setProperty('--sample', sample);
+        }
         if (patterns) { button.append(icon(PATTERN_ICONS[option.value] ?? 'monitor')); const label = document.createElement('span'); label.textContent = option.value.replaceAll('-', ' '); button.append(label); }
         else { button.textContent = option.textContent; button.setAttribute('role', 'option'); }
         list.append(button);

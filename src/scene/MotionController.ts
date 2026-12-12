@@ -1,6 +1,6 @@
 import type { DeviceId } from '../app/state';
 
-export const MOTION_DURATION = { navigation: 0.62, exit: 0.54, reduced: 0.15 } as const;
+export const MOTION_DURATION = { navigation: 0.48, exit: 0.4, reduced: 0.15 } as const;
 export type TimelineName = 'overview' | `focus:${DeviceId}`;
 
 export interface MotionTimeline {

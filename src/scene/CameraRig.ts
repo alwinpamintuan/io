@@ -16,8 +16,8 @@ export function createOverviewPose(): CameraPose {
   // Pull back along the shared dimetric direction and center the
   // lowered workstation mass, leaving air around the complete desk setup.
   return {
-    position: new Vector3(90, -355, 198),
-    target: new Vector3(0, -5, 18),
+    position: new Vector3(52, -292, 164),
+    target: new Vector3(0, -5, 20),
     fov: 11,
     roll: 0,
   };
@@ -51,8 +51,8 @@ export class CameraRig {
     const pose = copyPose(route === null ? this.overview : this.focusPoses.get(route) ?? this.overview);
     if (route === null) {
       // Fit the hardware on portrait screens; furniture may extend past the sides.
-      const portraitFrame = MathUtils.lerp(1.35, 1.3, MathUtils.clamp((this.camera.aspect - .5) / .8, 0, 1));
-      const factor = this.camera.aspect < 1.3 ? portraitFrame / Math.max(0.5, this.camera.aspect)
+      const portraitFrame = 1.56;
+      const factor = this.camera.aspect < portraitFrame ? portraitFrame / Math.max(0.1, this.camera.aspect)
         : 1;
       pose.position.sub(pose.target).multiplyScalar(factor).add(pose.target);
     }

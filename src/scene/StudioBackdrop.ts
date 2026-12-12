@@ -1,4 +1,5 @@
 import { Color, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
+import { PALETTE } from './materials';
 import type { Camera } from 'three';
 
 /** A soft procedural light field in the shared scene; no idle animation loop. */
@@ -8,8 +9,8 @@ export function createStudioBackdrop() {
     depthTest: false, depthWrite: false,
     uniforms: {
       aspect: { value: 1 }, offset: { value: new Vector2() },
-      pearl: { value: new Color(0xe4e7eb) }, silver: { value: new Color(0xb3bbc5) },
-      light: { value: new Color(0xf8f9fa) },
+      pearl: { value: new Color(PALETTE.background) }, silver: { value: new Color(0xb1b2bf) },
+      light: { value: new Color(0xfdfbfc) },
     },
     vertexShader: `varying vec2 point;
       void main() { point = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
@@ -22,8 +23,10 @@ export function createStudioBackdrop() {
         float glow = field(p - vec2(-.5, .3) - offset * .12, vec2(.95, 1.8));
         float shade = field(p - vec2(.75, -.15) - offset * .08, vec2(.85, 1.5));
         float ribbon = field(vec2(p.x + p.y * .5 + fold - .3, p.y - .1), vec2(2.2, .7));
-        vec3 color = mix(pearl, silver, shade * .34 + ribbon * .07);
-        color = mix(color, light, glow * .72);
+        vec3 color = mix(pearl, silver, shade * .55 + ribbon * .12);
+        color = mix(color, light, glow * .5);
+        float bounce = field(p - vec2(-.3, -.1), vec2(2., 6.));
+        color = mix(color, vec3(1., .96, .95), bounce * .35);
         gl_FragColor = vec4(color, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -124,7 +124,9 @@ export class MonitorAdapter extends ObservableAdapter<MonitorSnapshot> {
   async fullscreen(): Promise<boolean> {
     if (!this.active || !this.wrapper.requestFullscreen) return false;
     const generation = this.generation; document.querySelector('#app')!.append(this.wrapper);
-    try { await this.wrapper.requestFullscreen(); if (!this.active || generation !== this.generation) { if (document.fullscreenElement === this.wrapper) await document.exitFullscreen(); this.wrapper.remove(); return false; } this.resize(); this.canvas.focus(); return true; }
+    try { await this.wrapper.requestFullscreen(); if (!this.active || generation !== this.generation) { if (document.fullscreenElement === this.wrapper) await document.exitFullscreen(); this.wrapper.remove(); return false; } this.resize();
+      if (!this.controls.contains(document.activeElement)) this.canvas.focus();
+      return true; }
     catch { this.wrapper.remove(); this.resetDimensions(); this.draw(); this.publish(); return false; }
   }
 }

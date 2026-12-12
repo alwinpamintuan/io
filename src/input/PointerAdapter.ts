@@ -38,7 +38,11 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
   }
   reset(): void { this.buttons = 0; this.extra.clear(); this.presses.clear(); this.clickMs = null; this.wheel = { x: 0, y: 0, mode: 0, angle: 0 }; this.trail = []; this.timing.reset(); this.publish(); }
   snapshot(): PointerSnapshot { return { buttons: this.buttons, extra: [...this.extra].map(([index, down]) => ({ index, down })), clickMs: this.clickMs, wheel: { ...this.wheel }, trail: [...this.trail] }; }
-  prune(now: number): void { this.trail = this.trail.filter((sample) => now - sample.time < 650); }
+  prune(now: number): boolean {
+    if (!this.trail.length || now - this.trail[0]!.time < 650) return false;
+    this.trail = this.trail.filter(sample => now - sample.time < 650);
+    return true;
+  }
   private clear = (): void => { this.buttons = 0; this.extra.forEach((_, i) => this.extra.set(i, false)); this.presses.clear(); this.trail = []; this.timing.reset(); this.publish(); };
   private move = (event: PointerEvent): void => {
     if (event.pointerType !== 'mouse') return;

@@ -1,3 +1,4 @@
+import { installGuidedCheck } from './overlay/guidedCheck';
 import './style.css';
 import { detectCapabilities, observeReducedMotion } from './app/capabilities';
 import { RenderLoop } from './app/renderLoop';
@@ -33,16 +34,16 @@ function startApplication(): () => void {
   }
 
   const store = new SceneStore();
+  const removeGuide = installGuidedCheck(store, router);
   const dispatch = (action: SceneAction): void => store.dispatch(action);
   const overlay = new OverlayManager(document.querySelector<HTMLElement>('#app')!, scene);
   const inputs = new DeviceInputManager(canvas, scene, overlay);
   const nav = document.createElement('nav'); nav.className = 'device-navigation'; nav.ariaLabel = 'Peripheral tests';
   let focused: DeviceId | null = null;
   let dismissal: ReturnType<typeof setTimeout> | undefined;
-  const reveal = (id: DeviceId | null): void => {
+  const reveal = (id: DeviceId | null, pointerX?: number): void => {
     clearTimeout(dismissal);
-    const active = focused ?? id;
-    scene.hover(active); overlay.overviewField?.hover(active);
+    overlay.overviewField?.hover(id ?? focused, pointerX);
   };
   const dismiss = (): void => { clearTimeout(dismissal); dismissal = setTimeout(() => reveal(null), 120); };
   overlay.overviewField?.setInteraction({ enter: reveal, leave: dismiss, activate: id => router.navigate(id) });
@@ -50,23 +51,39 @@ function startApplication(): () => void {
     const button = document.createElement('button'); button.type = 'button'; designDeviceButton(button, id);
     button.addEventListener('click', () => router.navigate(id));
     button.addEventListener('focus', () => { focused = id; reveal(id); }); button.addEventListener('blur', () => { focused = null; dismiss(); });
-    button.addEventListener('pointerenter', () => reveal(id)); button.addEventListener('pointerleave', dismiss);
     nav.append(button);
   });
   document.querySelector('#app')!.append(nav);
   const pointerMove = (event: PointerEvent): void => {
+    if (inputs.activeDevice === 'audio') {
+      canvas.classList.toggle('device-hover', !!scene.speakerChannel(event.offsetX, event.offsetY));
+      return;
+    }
+    if (store.getState().mode !== 'overview') return;
     const rect = canvas.getBoundingClientRect();
     const hit = scene.pick(event.clientX - rect.left, event.clientY - rect.top);
-    if (event.pointerType !== 'touch') { if (hit) reveal(hit); else dismiss(); }
+    if (event.pointerType !== 'touch') { if (hit) reveal(hit, event.clientX - rect.left); else dismiss(); }
     canvas.classList.toggle('device-hover', Boolean(hit));
   };
+  let pendingChannel: 'left' | 'right' | null = null;
   const pointerDown = (event: PointerEvent): void => {
     if (event.pointerType !== 'touch') canvas.classList.add('pointer-pressed');
+    pendingChannel = null;
     if (event.button !== 0) return;
+    if (inputs.activeDevice === 'audio') {
+      pendingChannel = scene.speakerChannel(event.offsetX, event.offsetY);
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const hit = scene.pick(event.clientX - rect.left, event.clientY - rect.top);
     if (hit) router.navigate(hit);
   };
+  const playSpeaker = (event: MouseEvent): void => {
+    const channel = scene.speakerChannel(event.offsetX, event.offsetY);
+    if (channel && channel === pendingChannel) inputs.playChannel(channel);
+    pendingChannel = null;
+  };
+  canvas.addEventListener('click', playSpeaker);
   const pointerUp = (): void => canvas.classList.remove('pointer-pressed');
   const pointerLeave = (): void => { dismiss(); canvas.classList.remove('device-hover', 'pointer-pressed'); };
   canvas.addEventListener('pointermove', pointerMove);
@@ -77,10 +94,11 @@ function startApplication(): () => void {
   window.addEventListener('blur', pointerUp);
   const unsubscribeState = store.subscribe((state) => {
     clearTimeout(dismissal); focused = null; reveal(null);
+    canvas.classList.remove('device-hover');
     inputs.setState(state);
     scene.applyState(state, dispatch);
-    updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
     document.querySelector<HTMLElement>('#app')!.dataset.view = state.mode === 'overview' ? 'overview' : state.device;
+    updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
     status.textContent = state.mode === 'overview'
       ? 'Choose a device to test.'
       : `${state.device} ${state.phase === 'active' ? 'ready' : state.phase}.`;
@@ -107,10 +125,12 @@ function startApplication(): () => void {
   const loop = new RenderLoop(({ deltaSeconds, nowMs }) => {
     inputs.poll(nowMs, deltaSeconds);
     scene.update(deltaSeconds);
-    scene.render();
-    overlay.update();
+    const rendered = scene.render();
+    if (rendered) overlay.update();
     debugPanel?.update(nowMs);
+    return rendered || store.getState().mode === 'focus' || !!debugPanel;
   });
+  scene.onInvalidate = loop.wake;
   loop.start();
   const onContextLost = (event: Event): void => {
     event.preventDefault(); inputs.suspend(); loop.stop();
@@ -133,6 +153,7 @@ function startApplication(): () => void {
   const onPageShow = (): void => inputs.resume(); window.addEventListener('pageshow', onPageShow);
 
   function dispose(): void {
+    removeGuide();
     loop.stop();
     clearTimeout(dismissal);
     unsubscribeRoute();
@@ -142,6 +163,7 @@ function startApplication(): () => void {
     window.removeEventListener('resize', resize);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('pageshow', onPageShow);
+    canvas!.removeEventListener('click', playSpeaker);
     canvas!.removeEventListener('pointermove', pointerMove); canvas!.removeEventListener('pointerdown', pointerDown);
     canvas!.removeEventListener('pointerleave', pointerLeave); nav.remove();
     canvas!.removeEventListener('pointercancel', pointerUp);

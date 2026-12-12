@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Box3, Color, Matrix4, Vector3 } from 'three';
+import { Box3, Color, Matrix4, Raycaster, Vector3, type BufferGeometry, type InstancedMesh, type ShaderMaterial } from 'three';
 import { SceneStore } from '../app/state';
 import { DEVICE_IDS } from '../app/state';
 import { SceneController } from './SceneController';
@@ -17,12 +17,14 @@ vi.mock('three', async (importOriginal) => {
 });
 afterEach(() => vi.unstubAllGlobals());
 function fixture(reduced = false, hash = '') {
+  const fillText = vi.fn();
   vi.stubGlobal('window', { location: { hash, search: '' } });
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillText() {}, clearRect() {} }) }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillText, clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
+    moveTo() {}, lineTo() {}, bezierCurveTo() {}, createLinearGradient: () => ({ addColorStop() {} }) }) }) });
   const scene = new SceneController({} as HTMLCanvasElement, reduced); const store = new SceneStore();
   const dispatch = store.dispatch.bind(store); store.subscribe((state) => scene.applyState(state, dispatch));
   scene.applyState(store.getState(), dispatch); scene.resize(1440, 900, 2);
-  return { scene, store, dispatch };
+  return { scene, store, dispatch, fillText };
 }
 describe('scene navigation integration', () => {
   it('projects resting hardware bounds for responsive overview fields and reports omitted devices', () => {
@@ -46,6 +48,53 @@ describe('scene navigation integration', () => {
     expect(scene.overviewBounds('monitor').visible).toBe(true);
     scene.dispose();
   });
+  it('preserves physical layout during focus and direct switches', () => {
+    const { scene, dispatch } = fixture();
+    const positions = () => scene.workstation.drivers.map(driver => driver.getWorldPosition(new Vector3()));
+    const resting = positions();
+    dispatch({ type: 'navigate', device: 'audio' }); scene.update(1);
+    expect(positions()).toEqual(resting);
+    dispatch({ type: 'navigate', device: 'camera' });
+    for (const delta of [.1, .2, .3]) {
+      scene.update(delta);
+      expect(positions()).toEqual(resting);
+      for (const [id, visual] of scene.workstation.visuals) {
+        expect(scene.deviceRoots.get(id)!.visible).toBe(true);
+        expect(visual.scale.toArray()).toEqual([1, 1, 1]);
+        expect(visual.position.z).toBe(0);
+      }
+    }
+    expect(scene.deviceRoots.get('monitor')!.visible).toBe(true);
+    expect(scene.workstation.screenIdentity.visible).toBe(false);
+    dispatch({ type: 'navigate', device: null }); scene.update(1);
+    expect(positions()).toEqual(resting);
+    expect(scene.workstation.screenIdentity.visible).toBe(true);
+    for (const visual of scene.workstation.visuals.values()) expect(visual.scale.x).toBe(1);
+    scene.dispose();
+  });
+
+  it('picks physical cabinets and matching stereo screen channels only during the audio test', () => {
+    const { scene, dispatch } = fixture();
+    dispatch({ type: 'navigate', device: 'audio' });
+    scene.update(.1);
+    expect(scene.speakerChannel(720, 450)).toBeNull();
+    scene.update(.6);
+    for (const [width, height] of [[1440,900],[390,844]] as const) {
+      scene.resize(width, height, 1, 190);
+      scene.worldRoot.updateMatrixWorld(true);
+      const screen = scene.screenBounds();
+      for (const [i, driver] of scene.workstation.drivers.entries()) {
+        const side = i === 0 ? 'left' : 'right';
+        const point = driver.getWorldPosition(new Vector3()).project(scene.cameraRig.camera);
+        expect(scene.speakerChannel((point.x+1)*width/2,(1-point.y)*height/2)).toBe(side);
+        expect(scene.speakerChannel(screen.left + (screen.right-screen.left)*(i ? .75 : .25),
+          (screen.top+screen.bottom)/2)).toBe(side);
+      }
+      expect(scene.speakerChannel((screen.left+screen.right)/2,(screen.top+screen.bottom)/2)).toBeNull();
+    }
+    scene.dispose();
+  });
+
   it('keeps both speakers in frame with reduced motion', () => {
     const { scene, dispatch } = fixture(true);
     dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
@@ -90,6 +139,43 @@ describe('scene navigation integration', () => {
     scene.setDeviceVisibility(['controller']); scene.update(.7);
     expect(store.getState().mode).toBe('overview'); scene.dispose();
   });
+  it('keeps both primary button skins above their recess floors throughout press travel', () => {
+    const { scene } = fixture();
+    const { workstation, worldRoot: world } = scene;
+    world.updateMatrixWorld(true);
+    const shell = workstation.solids.find(solid => solid.object.name === 'mouse.shell')!;
+    for (const [index, x] of [[0, -1], [1, 1]]) {
+      const button = workstation.mouseButtons[index!]!;
+      const ray = new Raycaster(new Vector3(x!, 2, 10), new Vector3(0, 0, -1));
+      ray.ray.applyMatrix4(button.object.parent!.matrixWorld);
+      const resting = ray.intersectObjects([shell.mesh, button.mesh], false);
+      expect(resting[0]!.object).toBe(button.mesh);
+      expect(resting[1]!.object).toBe(shell.mesh);
+      button.object.position.z -= .08; world.updateMatrixWorld(true);
+      const pressed = ray.intersectObjects([shell.mesh, button.mesh], false);
+      expect(pressed[0]!.object).toBe(button.mesh);
+      expect(pressed[0]!.point.z - pressed[1]!.point.z).toBeGreaterThan(0);
+    }
+    scene.dispose();
+  });
+  it('keeps the shallow side controls attached and visible while pressing into the shell', () => {
+    const { scene } = fixture();
+    const { workstation, worldRoot: world } = scene;
+    world.updateMatrixWorld(true);
+    const meshes = workstation.solids.filter(solid => solid.mesh.name.startsWith('mouse.')).map(solid => solid.mesh);
+    for (const [index,y,z] of [[2,.6,1.9],[3,2.3,1.75]]) {
+      const button = workstation.mouseButtons[index!]!;
+      for (const travel of [0,.035]) {
+        button.object.position.x = travel;world.updateMatrixWorld(true);
+        for (const offset of [-.3,0,.3]) {
+          const ray = new Raycaster(new Vector3(-10,y!+offset,z!),new Vector3(1,0,0));
+          ray.ray.applyMatrix4(button.object.parent!.matrixWorld);
+          expect(ray.intersectObjects(meshes,false)[0]!.object.name, `side ${index}, travel ${travel}, sample ${offset}`).toBe(button.mesh.name);
+        }
+      }
+    }
+    scene.dispose();
+  });
   it('shows mouse presses and bounds wheel display without changing observations', () => {
     const {scene}=fixture();
     const snapshot={buttons:5,clickMs:null,wheel:{x:0,y:10000,mode:0,angle:150},trail:[]};
@@ -104,13 +190,53 @@ describe('scene navigation integration', () => {
   it('separates reported digital pressed state from analog trigger travel without changing mapping for legends', () => {
     const { scene } = fixture(); const buttons = Array(17).fill(0); buttons[0] = 0.42; buttons[6] = 0.42;
     const snapshot = { id: 'Fixture', index: 0, standard: true, buttons, pressed: Array(17).fill(false), axes: [0.001, -0.003, 0, 0], timestamp: 1, haptics: false };
-    scene.gamepad(snapshot); expect(scene.workstation.buttons.get(0)!.mesh.material).toBe(scene.materials.paper);
-    expect(scene.workstation.buttons.get(6)!.object.position.z).toBeLessThan(scene.workstation.buttonRest.get(6)!.z);
+    const { buttons: controls, buttonRest } = scene.workstation;
+    const trigger = controls.get(6)!.object;
+    const bumper = controls.get(5)!.object;
+    snapshot.pressed[5] = true;
+    scene.gamepad(snapshot);
+    expect(controls.get(0)!.mesh.material).toBe(scene.workstation.buttonFinishes.get(0));
+    expect(trigger.position).toEqual(buttonRest.get(6));
+    expect(trigger.rotation.x).toBeLessThan(0);
+    const partial = trigger.rotation.x;
+    expect(bumper.position.y).toBeLessThan(buttonRest.get(5)!.y);
+    expect(controls.get(4)!.object.position).toEqual(buttonRest.get(4));
     const positions = scene.workstation.sticks.map(stick => stick.position.clone()); scene.controllerStyle('Xbox'); scene.gamepad(snapshot); expect(scene.workstation.sticks.map(stick => stick.position)).toEqual(positions);
-    snapshot.pressed[0] = true; scene.gamepad(snapshot); expect(scene.workstation.buttons.get(0)!.mesh.material).toBe(scene.materials.ink); scene.dispose();
+    snapshot.pressed[0] = true; scene.gamepad(snapshot); expect(controls.get(0)!.mesh.material).toBe(scene.materials.accent);
+    snapshot.buttons[6] = 1;
+    scene.gamepad(snapshot);
+    expect(trigger.rotation.x).toBeLessThan(partial);
+    scene.gamepad(null);
+    expect(trigger.rotation.x).toBeCloseTo(0);
+    expect(bumper.position).toEqual(buttonRest.get(5));
+    scene.dispose();
   });
-  it('shows neutral control identity without a connected pad and hides implied labels for unknown mappings', () => {
+  it('reveals dark controls and inset details only as the camera approaches the controller', () => {
     const { scene, dispatch } = fixture();
+    const seat = scene.workstation.solids.find(s => s.mesh.name === 'controller.face_seat')!.mesh;
+    const key = scene.workstation.buttonFinishes.get(0)!;
+    const rest = key.color.clone();
+    expect(seat.visible).toBe(false);
+    dispatch({ type: 'navigate', device: 'controller' });
+    scene.update(.07);
+    expect(key.color.equals(rest)).toBe(false);
+    expect(key.color.getHex()).not.toBe(scene.materials.secondary.color.getHex());
+    scene.update(.7);
+    expect(seat.visible).toBe(true);
+    expect(key.color.getHex()).toBe(scene.materials.secondary.color.getHex());
+    dispatch({ type: 'navigate', device: 'keyboard' });
+    scene.update(.7);
+    expect(seat.visible).toBe(false);
+    expect(key.color.equals(rest)).toBe(true);
+    scene.dispose();
+  });
+  it('previews all legends without a pad and hides implied labels for unknown mappings', () => {
+    const { scene, dispatch, fillText } = fixture();
+    for (const [style, label] of [['Xbox', 'A'], ['PlayStation', '\u00d7'], ['Neutral', '0']] as const) {
+      fillText.mockClear();
+      scene.controllerStyle(style);
+      expect(fillText).toHaveBeenCalledWith(label, expect.any(Number), expect.any(Number));
+    }
     dispatch({ type: 'navigate', device: 'controller' }); scene.update(.7);
     const legend = scene.workstation.buttons.get(0)!.object.getObjectByName('ControlLegend')!;
     expect(legend.visible).toBe(true);
@@ -207,7 +333,7 @@ describe('scene navigation integration', () => {
     scene.resize(390, 844, 1);
     expect(scene.cameraRig.snapshot().position).toEqual(halfway.position);
     scene.update(.64); expect(store.getState()).toMatchObject({ device: 'keyboard', phase: 'active' });
-    expect(scene.workstation.visuals.get('keyboard')!.position.z).toBe(1);
+    expect(scene.workstation.visuals.get('keyboard')!.position.z).toBe(0);
     dispatch({ type: 'navigate', device: null }); scene.update(.15);
     const returning = scene.cameraRig.snapshot();
     dispatch({ type: 'navigate', device: 'keyboard' });
@@ -215,6 +341,49 @@ describe('scene navigation integration', () => {
     scene.update(.64); dispatch({ type: 'navigate', device: null }); scene.update(.54);
     expect(scene.cameraRig.snapshot()).toEqual(scene.cameraRig.poseFor(null));
     expect(store.getState().mode).toBe('overview'); scene.dispose();
+  });
+
+  it('fades legends with the camera and continues from the current detail level on interruption', () => {
+    const { scene, dispatch } = fixture();
+    const keys = scene.workstation.visuals.get('keyboard')!.getObjectByName('KeyLegends') as InstancedMesh<BufferGeometry, ShaderMaterial>;
+    const strength = () => keys.material.uniforms.detail!.value as number;
+    const tread = scene.workstation.mouseWheel.getObjectByName('detail:Ink')!;
+    expect(keys.visible).toBe(false);
+    expect(tread.visible).toBe(false);
+    dispatch({ type: 'navigate', device: 'keyboard' });
+    scene.update(.24);
+    const partial = strength();
+    expect(partial).toBeGreaterThan(0);
+    expect(partial).toBeLessThan(1);
+    dispatch({ type: 'navigate', device: 'mouse' });
+    expect(strength()).toBe(partial);
+    scene.update(.6);
+    expect(keys.visible).toBe(false);
+    expect(tread.visible).toBe(true);
+    dispatch({ type: 'navigate', device: 'keyboard' });
+    scene.update(.6);
+    expect(tread.visible).toBe(false);
+    expect(strength()).toBe(1);
+    dispatch({ type: 'navigate', device: null });
+    scene.update(.6);
+    expect(keys.visible).toBe(false);
+    expect(strength()).toBe(0);
+    scene.dispose();
+  });
+
+  it('shows perforations only on the selected device on narrow screens with reduced motion', () => {
+    const { scene, dispatch } = fixture(true);
+    scene.resize(390, 844, 2, 190);
+    const devices = ['camera', 'microphone', 'audio', 'controller'] as const;
+    for (const device of [...devices, null]) {
+      dispatch({ type: 'navigate', device });
+      scene.update(.7);
+      for (const id of devices) {
+        const grille = scene.workstation.visuals.get(id)!.getObjectByName('FocusDetail')!;
+        expect(grille.visible).toBe(id === device);
+      }
+    }
+    scene.dispose();
   });
 
   it('skips idle GPU redraws and releases the studio and shadow resources', () => {
@@ -244,7 +413,7 @@ describe('scene navigation integration', () => {
     scene.keyboard({ held: new Map([['KeyA', 0]]), tested: new Set(['KeyA']), last: 'KeyA', holdMs: 0, repeatMs: null });
     faces.getColorAt(index, color); expect(color.getHex()).toBe(PALETTE.ink);
     scene.keyboard({ held: new Map(), tested: new Set(['KeyA']), last: 'KeyA', holdMs: 1, repeatMs: null });
-    faces.getColorAt(index, color); expect(color.getHex()).toBe(PALETTE.sideLight);
+    faces.getColorAt(index, color); expect(color.getHex()).toBe(PALETTE.tested);
     scene.keyboard({ held: new Map(), tested: new Set(), last: null, holdMs: null, repeatMs: null });
     faces.getMatrixAt(index, matrix); expect(matrix.elements[0]).toBe(0);
     scene.dispose();

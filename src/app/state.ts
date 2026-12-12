@@ -1,8 +1,7 @@
-export const DEVICE_IDS = [
-  'keyboard', 'mouse', 'monitor', 'camera', 'controller', 'audio', 'microphone',
-] as const;
+import { DEVICE_IDS } from './devices';
+import type { DeviceId } from './devices';
+export { DEVICE_IDS, type DeviceId };
 
-export type DeviceId = (typeof DEVICE_IDS)[number];
 export type SceneRoute = DeviceId | null;
 
 // Revision correlates asynchronous completion with the latest navigation intent.
