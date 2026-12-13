@@ -112,6 +112,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
     overlay.name = 'FocusDetail';
     addDetail(id, overlay, material, opacity);
   }
+  const shadowFades = new Map<Group, Array<(amount: number) => void>>();
   function shadow(
     root: Group,
     w: number,
@@ -123,6 +124,9 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
     contact.object.position.x = x;
     contact.object.position.y = y;
     root.add(contact.object);
+    const layers = shadowFades.get(root) ?? [];
+    layers.push(amount => { contact.object.material.uniforms.opacity!.value = opacity * (1 - amount); });
+    shadowFades.set(root, layers);
     shadows.push(contact);
   }
   function hit(id: DeviceId, parent: Object3D, size: Vector3, center: Vector3) {
@@ -181,7 +185,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
   hit('mouse', mouse.visual, new Vector3(8.5, 13, 5), new Vector3(0, 0, 2.5));
   hit('monitor', monitor.visual, new Vector3(54, 2, 30.8), new Vector3(0, 0, 26.6));
 
-  const audio = setup('audio', new Vector3(), 0, new Vector3(-3.5, 4, 20));
+  const audio = setup('audio', new Vector3(), 0, new Vector3(-3, 2, 10));
   const drivers: Object3D[] = [];
   const speakerTargets: Mesh[] = [];
   for (const [x, y, yaw] of [
@@ -205,8 +209,6 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
   }
 
   const controller = setup('controller', new Vector3(-32.7, -24, 0), -11, new Vector3(0, 1.4, 2.6));
-  // Keep the thumb caps as landmarks on the desk. The remaining controls
-  // pick up the graphite finish as the camera approaches.
   const controllerKeys = materials.secondary.clone();
   const controllerSticks = materials.secondary.clone();
   owned.push(controllerKeys, controllerSticks);
@@ -218,7 +220,6 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
   controllerFinish(0);
   details.set('controller', [controllerFinish]);
 
-  // The insets fade together, so matching surfaces can share a material.
   const insetFinishes = new Map<SurfaceMaterial, SurfaceMaterial>();
   function inset(name: string, x: number, y: number, z: number) {
     const solid = part(controller.visual, 'controller.' + name, x, y, z);
@@ -354,46 +355,12 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
   screenIdentity.position.z = 0.12;
   screen.add(screenIdentity);
   owned.push(texture, print);
-  const channels = [
-    { side: 'left', x: 60, target: speakerTargets[0]! },
-    { side: 'right', x: 470, target: speakerTargets[1]! },
-  ] as const;
-  let lastPrint = '';
-  function showDestination(id: DeviceId | null, channel = '') {
-    const stereo = id === 'audio';
-    const signature = stereo ? 'stereo:' + channel : 'rest';
-    if (lastPrint === signature) return;
-    lastPrint = signature;
-    if (stereo) {
-      context.fillStyle = '#151f31';
-      context.fillRect(0, 0, 900, 500);
-      context.fillStyle = '#f6f8ff';
-      context.textAlign = 'left';
-      context.font = '500 40px system-ui';
-      context.fillText('Stereo', 60, 81);
-      context.font = '30px system-ui';
-      context.textAlign = 'right';
-      context.fillText(channel ? 'Tone started' : 'Select a channel', 840, 78);
-      context.textAlign = 'center';
-      for (const { side, x } of channels) {
-        const active = channel === side || channel === 'both';
-        context.fillStyle = active ? '#3869bf' : '#25334b';
-        context.fillRect(x, 125, 370, 315);
-        context.fillStyle = '#f5f8ff';
-        context.font = '500 156px system-ui';
-        context.fillText(side === 'left' ? 'L' : 'R', x + 185, 335);
-      }
-    } else {
-      const shade = context.createLinearGradient(0, 0, 900, 500);
-      shade.addColorStop(0, '#282c32');
-      shade.addColorStop(0.56, '#22262b');
-      shade.addColorStop(1, '#25282e');
-      context.fillStyle = shade;
-      context.fillRect(0, 0, 900, 500);
-    }
-    texture.needsUpdate = true;
-  }
-  showDestination(null);
+  const shade = context.createLinearGradient(0, 0, 900, 500);
+  shade.addColorStop(0, '#282c32');
+  shade.addColorStop(0.56, '#22262b');
+  shade.addColorStop(1, '#25282e');
+  context.fillStyle = shade;
+  context.fillRect(0, 0, 900, 500);
   screenIdentity.visible = !options.flat;
   const mouseRest = mouseButtons.map((part) => part.object.position.clone());
   const tread = new GraphicLines(
@@ -435,9 +402,7 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
     visuals,
     screen,
     screenIdentity,
-    showDestination,
     speakerTargets,
-    channels,
     drivers,
     sticks,
     buttons,
@@ -453,6 +418,9 @@ export function createWorkstation(roots: Map<DeviceId, Group>, materials: Materi
     micLight,
     detail(id: DeviceId, amount: number) {
       details.get(id)?.forEach((set) => set(amount));
+    },
+    fadeShadows(id: DeviceId, amount: number) {
+      shadowFades.get(roots.get(id)!)?.forEach(set => set(amount));
     },
     resize(width: number, height: number) {
       bezel.resize(width, height);

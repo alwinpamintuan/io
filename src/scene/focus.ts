@@ -21,7 +21,7 @@ export const FOCUS: Record<DeviceId, FocusProfile> = {
   monitor: { duration: .46, offset: [0, -84, 0], minAspect: 1.25 },
   camera: { duration: .46, offset: [0, -34, 3], minAspect: 1.6, fov: 31, wideX: 7, narrowZ: -7 },
   controller: { duration: .46, offset: [-3.1, -16, 40], minAspect: .76, wideX: 5.1 },
-  audio: { duration: .42, offset: [0, -120, 22], minAspect: 1.36 },
+  audio: { duration: .42, offset: [0, -87, 21], minAspect: 1.9, fov: 32 },
   microphone: { duration: .42, offset: [10, -34, 14], minAspect: 1.3, wideX: 3 },
 };
 

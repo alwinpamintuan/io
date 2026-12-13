@@ -13,8 +13,6 @@ function copyPose(pose: CameraPose): CameraPose {
 }
 
 export function createOverviewPose(): CameraPose {
-  // Pull back along the shared dimetric direction and center the
-  // lowered workstation mass, leaving air around the complete desk setup.
   return {
     position: new Vector3(52, -292, 164),
     target: new Vector3(0, -5, 20),
@@ -50,7 +48,6 @@ export class CameraRig {
   poseFor(route: SceneRoute): CameraPose {
     const pose = copyPose(route === null ? this.overview : this.focusPoses.get(route) ?? this.overview);
     if (route === null) {
-      // Fit the hardware on portrait screens; furniture may extend past the sides.
       const portraitFrame = 1.56;
       const factor = this.camera.aspect < portraitFrame ? portraitFrame / Math.max(0.1, this.camera.aspect)
         : 1;
@@ -79,8 +76,7 @@ export class CameraRig {
     if(t===0 || t===1) {this.applyPose(t===0?from:to);return;}
     const fromDistance=this.fromDirection.subVectors(from.position,from.target).length();
     const toDistance=this.toDirection.subVectors(to.position,to.target).length();
-    // Interpolate distance in perceptual scale space. Opening the lens while
-    // linearly traversing a long distance made the workstation shrink first.
+    // Log distance keeps the apparent scale steady as the field of view changes.
     const distance=Math.exp(MathUtils.lerp(Math.log(Math.max(.01,fromDistance)),Math.log(Math.max(.01,toDistance)),t));
     const aim = MathUtils.clamp(aimProgress, 0, 1);
     this.interpolatedTarget.lerpVectors(from.target,to.target,aim);
@@ -97,7 +93,6 @@ export class CameraRig {
     this.camera.position.copy(pose.position);
     this.target.copy(pose.target);
     this.roll = pose.roll;
-    // Shared convention: X across the desk, Y toward its rear, Z vertical.
     this.camera.up.set(0, 0, 1);
     this.camera.lookAt(this.target);
     this.camera.rotateZ(pose.roll);

@@ -4,9 +4,9 @@
 
 ## Using the workstation
 
-- Hover over a device or focus its dock button to reveal its name. Hover, focus or hold an icon to see help. A long press shows help without activating the control.
+- Hover over a device or focus its dock button to highlight it. Click the device or its name to start a test. Hover, focus or hold an icon for help. A long press shows help without activating the control.
 - **Start guided check** walks through the devices. Choose **Checked** or **Skip** for each one. **End** shows your checklist, including unreviewed devices. Home exits the walkthrough. You can switch testers at any time.
-- The camera moves closer to reveal controls and markings. The system reduced motion setting shortens transitions. If WebGL2 is unavailable, the dock and test controls remain available on a 2D surface.
+- The selected device stays in focus as the rest of the desk fades. Reduced motion shortens camera travel and keeps hover feedback static. Without WebGL2, use the dock and test controls on the 2D surface.
 - Each test has a shareable URL. Back and Forward work during transitions. Bookmarks using the original device hashes still open the corresponding tester.
 
 ## Tests
@@ -18,7 +18,7 @@
 | [Monitor](https://alwinpamintuan.github.io/io/monitor-test/) | Pick one of 16 patterns to inspect pixels, color, geometry and motion. Use the arrow keys, Enter and Escape in the picker. Controls remain available in fullscreen. The [refresh rate test](https://alwinpamintuan.github.io/io/refresh-rate-test/) estimates browser repaint cadence. |
 | [Webcam](https://alwinpamintuan.github.io/io/webcam-test/) | Select **Start camera** to preview video, toggle mirroring and inspect the track settings reported by the browser. |
 | [Controller](https://alwinpamintuan.github.io/io/controller-test/) | Connect a gamepad and press a button. Select a controller if several are available. Check buttons, sticks and triggers together. Vibration is available on supported devices. |
-| [Speakers](https://alwinpamintuan.github.io/io/speaker-test/) | Select a speaker, an on-screen channel or a channel button for a one-second tone at 220, 440 or 880 Hz. The animation indicates playback started. Listen to confirm the output. |
+| [Speakers](https://alwinpamintuan.github.io/io/speaker-test/) | Select a speaker or use **Left**, **Right** or **Both** for a one-second tone at 220, 440 or 880 Hz. Blue rings show which channel is playing. Listen to confirm the output. |
 | [Microphone](https://alwinpamintuan.github.io/io/microphone-test/) | Select **Start microphone** to see the waveform and digital RMS level. The meter measures signal amplitude. Microphone input never plays through the speakers. |
 
 ### Reading the controller
@@ -41,9 +41,9 @@ npm run build
 npm run verify
 ```
 
-The build includes `npm run typecheck`. Use `npm run preview` to inspect the built site. The optional browser suites need Playwright and Chromium. Install them locally with `npm install --no-save playwright` and `npx playwright install chromium`, or set `IO_PLAYWRIGHT_PATH` to an existing package path and `IO_CHROMIUM_PATH` to a browser executable.
+The build includes `npm run typecheck`. Use `npm run preview` to inspect the built site. Browser checks need Playwright and Chromium. Install them with `npm install --no-save playwright` and `npx playwright install chromium`, or set `IO_PLAYWRIGHT_PATH` and `IO_CHROMIUM_PATH` to the installed package and browser executable.
 
-`npm run verify` starts and stops local servers for the controls, navigation, device and overview suites. The first three use `dist/`. The overview suite uses Vite's development inspection hooks. Device simulations cover the interface and media lifecycle. Check physical hardware separately.
+Run `npm run verify` after building. It starts local servers and simulates device input. Check physical hardware separately.
 
 ## Publishing
 

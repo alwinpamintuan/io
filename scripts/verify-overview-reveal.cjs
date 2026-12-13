@@ -36,7 +36,24 @@ const { launchBrowser } = require('./static-browser.cjs');
           for (let x = b.left; x < b.right; x += 3) if (scene.pick(x, y) === id) return { x, y };
         throw Error(`No pointer target: ${id}`);
       }, id);
-    check('idle label hidden', await page.locator('.overview-label').isHidden());
+    const label = page.locator('.overview-label');
+    check('idle label hidden', await label.isHidden());
+    const keyboard = await target('keyboard');
+    const clip = await page.evaluate(() => {
+      const { left, right, top, bottom } = ioInspection.scene.overviewBounds('keyboard');
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    });
+    const resting = await page.screenshot({ clip });
+    await page.mouse.move(keyboard.x, keyboard.y);
+    await label.waitFor();
+    await page.waitForTimeout(180);
+    check('hover visibly changes the keyboard itself', !(await page.screenshot({ clip })).equals(resting));
+    const camera = await target('camera');
+    await page.mouse.move(camera.x, camera.y);
+    check('one name follows the new device', await label.count() === 1 && await label.getAttribute('aria-label') === 'Test camera');
+    await page.mouse.move(5, 5);
+    await label.waitFor({ state: 'hidden' });
+    check('leaving restores the original hardware', (await page.screenshot({ clip })).equals(resting));
     for (const id of ['monitor', 'controller', 'mouse', 'keyboard', 'camera', 'audio', 'microphone']) {
       await idle();
       const p = await target(id);
@@ -44,19 +61,16 @@ const { launchBrowser } = require('./static-browser.cjs');
       await page.waitForTimeout(200);
       check(
         `${id}: correct annotation`,
-        (await page.locator('.overview-label').getAttribute('aria-label')) === `Test ${id}`,
+        (await label.getAttribute('aria-label')) === `Test ${id}`,
       );
-      const b = await page.locator('.overview-label').boundingBox();
+      const b = await label.boundingBox();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       await page.waitForTimeout(250);
-      check(`${id}: pointer travel preserves label`, await page.locator('.overview-label').isVisible());
-      await page.locator('.overview-label').click();
+      check(`${id}: pointer travel preserves label`, await label.isVisible());
+      await label.click();
       await page.waitForFunction((id) => document.querySelector('#status').textContent === `${id} ready.`, id);
       check(`${id}: label activation routes`, await page.evaluate((id) => ioInspection.inputs.activeDevice === id, id));
-      check(
-        `${id}: annotations hidden in focus`,
-        (await page.locator('.overview-field').isHidden()) && (await page.locator('.overview-label').isHidden()),
-      );
+      check(`${id}: label hidden in focus`, await label.isHidden());
     }
     for (const [width, height] of [
       [1440, 900],
@@ -70,10 +84,10 @@ const { launchBrowser } = require('./static-browser.cjs');
         const button = page.getByRole('button', { name: `Test ${id}`, exact: true });
         await button.focus();
         await page.waitForTimeout(180);
-        check(`${width}/${id}: focus reveals`, await page.locator('.overview-label').isVisible());
+        check(`${width}/${id}: focus reveals`, await label.isVisible());
         check(
           `${width}/${id}: bounded and clear label`,
-          await page.locator('.overview-label').evaluate((el) => {
+          await label.evaluate((el) => {
             const a = el.getBoundingClientRect();
             const ids = ['monitor', 'controller', 'mouse', 'camera', 'keyboard', 'audio', 'microphone'];
             return (
@@ -95,6 +109,10 @@ const { launchBrowser } = require('./static-browser.cjs');
     await idle();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reducedTarget = await target('mouse');
+    await page.mouse.move(reducedTarget.x, reducedTarget.y);
+    await label.waitFor();
+    check('reduced motion reveals a static name', await label.evaluate(el => el.getAnimations({ subtree: true }).length === 0));
     await page.getByRole('button', { name: 'Test monitor', exact: true }).focus();
     await page.waitForTimeout(200);
     await page.keyboard.press('Space');
@@ -104,7 +122,7 @@ const { launchBrowser } = require('./static-browser.cjs');
     await page.waitForTimeout(300);
     await page.getByRole('button', { name: 'Test controller', exact: true }).focus();
     await page.waitForTimeout(150);
-    check('omitted device has no false annotation', await page.locator('.overview-label').isHidden());
+    check('omitted device has no false annotation', await label.isHidden());
     const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     touch.on('pageerror', (e) => errors.push(e.message));
     await touch.goto(`${base}/?debugMotion`);

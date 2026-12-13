@@ -3,9 +3,11 @@ import type { DeviceId } from '../app/state';
 import type { SceneAction, SceneState } from '../app/state';
 import { DEVICE_IDS } from '../app/state';
 import { CameraRig, createOverviewPose } from './CameraRig';
+import { DeviceFade } from './DeviceFade';
 import { MeasurementField } from './MeasurementField';
 import { createMaterials, PALETTE } from './materials';
 import { EASING, MotionController, MOTION_DURATION } from './MotionController';
+import { createSpeakerFeedback } from './devices/speakerFeedback';
 import { createWorkstation } from './devices/workstation';
 import { CONTROLLER_WIDE_ASPECT, FOCUS, focusPose } from './focus';
 import { createWorkbench } from './workbench';
@@ -21,8 +23,6 @@ import { createControllerLegends } from './devices/controllerLegends';
 import type { LegendStyle } from './devices/controllerLegends';
 import { createSceneDebug, NO_DEBUG, readDebugOptions } from './debug';
 
-// One unit is 1 cm. X = left/right, Y = front/back,
-// Z = vertical; the studio surface supports all resting devices at Z = 0.
 export class SceneController {
   readonly scene = new Scene();
   readonly worldRoot = new Group();
@@ -57,7 +57,9 @@ export class SceneController {
   private readonly detailBounds = new Map<DeviceId, Box3>();
   private readonly detailStrength = new Map<DeviceId, number>();
   private readonly waveform = new GraphicLines('detail');
-  private readonly waves = Array.from({ length: 4 }, () => new GraphicLines('construction'));
+  private readonly speakers: ReturnType<typeof createSpeakerFeedback>[];
+  private readonly fades = new Map<DeviceId, DeviceFade>();
+  private hovered: DeviceId | null = null;
   private frameMs = 0;
 
   constructor(canvas: HTMLCanvasElement, reducedMotion: boolean) {
@@ -96,17 +98,24 @@ export class SceneController {
     }
     this.legends = createControllerLegends(this.workstation.buttons); this.legends.detail(0);
     this.worldRoot.updateMatrixWorld(true);
-    this.workstation.visuals.forEach((visual, id) => { this.detailBounds.set(id, new Box3().setFromObject(visual)); this.detailStrength.set(id, 0); });
-    this.measurementField = new MeasurementField(this.workstation.visuals, this.workstation.drivers, this.workstation.micEffect);
+    const shared = new Set(Object.values(this.materials));
+    this.workstation.visuals.forEach((visual, id) => {
+      this.detailBounds.set(id, new Box3().setFromObject(visual));
+      this.detailStrength.set(id, 0);
+      this.fades.set(id, new DeviceFade(visual, shared));
+    });
+    this.speakers = this.workstation.drivers.map((driver, index) =>
+      createSpeakerFeedback(driver, index === 0 ? 'left' : 'right'));
+    this.measurementField = new MeasurementField(this.workstation.visuals, this.workstation.micEffect);
     this.worldRoot.add(this.measurementField.root);
     this.trail.object.name = 'PointerTrail'; this.worldRoot.add(this.trail.object);
     this.direction.object.name = 'PointerDirection'; this.worldRoot.add(this.direction.object);
-    this.worldRoot.add(this.waveform.object, ...this.waves.map((wave) => wave.object));
-    for (const line of [this.waveform, this.direction, ...this.waves]) {
+    this.worldRoot.add(this.waveform.object);
+    for (const line of [this.waveform, this.direction]) {
       line.object.material.color.set(PALETTE.accent);
       line.object.material.linewidth = 1.8;
     }
-    this.waveform.object.visible = false; this.waves.forEach((wave) => { wave.object.visible = false; });
+    this.waveform.object.visible = false;
     this.worldRoot.updateMatrixWorld(true);
     this.debug = import.meta.env.DEV
       ? createSceneDebug(this.debugOptions, this.workstation.solids, this.workstation.anchors, this.cameraRig) : null;
@@ -114,7 +123,6 @@ export class SceneController {
     if (import.meta.env.DEV) this.setDeviceVisibility(new URLSearchParams(window.location.search).get('debugHide')?.split(',') ?? []);
   }
 
-  // Hiding an overview object leaves its tester accessible through the dock.
   setDeviceVisibility(hidden: readonly string[]): void {
     this.renderer.shadowMap.needsUpdate = true;
     this.hiddenDevices.clear();
@@ -140,6 +148,7 @@ export class SceneController {
     this.dispatch = dispatch;
     const previous = this.state;
     this.state = state;
+    if (state.mode !== 'overview') this.setOverviewHover(null, true);
     if (this.hiddenDevices.size) this.renderer.shadowMap.needsUpdate = true;
     this.presentFields();
     if (state.mode === 'overview' || state.device !== 'monitor' || state.phase !== 'active') {
@@ -154,14 +163,15 @@ export class SceneController {
     if (state.phase === 'active') return;
 
     const route = state.phase === 'exiting' ? null : state.device;
-    this.workstation.showDestination(route);
     this.registerPoses();
     const from = this.cameraRig.snapshot();
     const to = this.cameraRig.poseFor(route);
     const departure = this.reducedMotion ? { ...to, position: to.position.clone().sub(to.target).multiplyScalar(1.025).add(to.target) } : from;
     const switching = !this.reducedMotion && route !== null && previous?.mode === 'focus' && previous.device !== route;
     const keyboardMove = !this.reducedMotion && !switching && state.device === 'keyboard';
-    const startDetail = new Map(this.detailStrength);
+    const startDetail = new Map(DEVICE_IDS.map(id => [id, {
+      detail: this.detailStrength.get(id)!, fade: this.fades.get(id)!.amount,
+    }]));
     const sample = (t: number): void => {
       this.cameraRig.interpolate(departure, to, t, keyboardMove ? EASING.OBJECT_OUT(t) : t);
       this.setDetail(route, startDetail, t);
@@ -197,7 +207,7 @@ export class SceneController {
     this.workbench.resize(width, height);
     this.trail.resize(width, height);
     this.direction.resize(width, height); this.measurementField.resize(width, height);
-    this.waveform.resize(width, height); this.waves.forEach((wave) => wave.resize(width, height));
+    this.waveform.resize(width, height);
     this.registerPoses();
     if (this.motion.active && this.state && this.dispatch) this.applyState(this.state, this.dispatch);
     else this.cameraRig.applyPose(this.cameraRig.poseFor(this.state?.mode === 'focus' ? this.state.device : null));
@@ -211,9 +221,25 @@ export class SceneController {
   }
   focusProgress(): number { return this.motion.active ? this.motion.progress : 1; }
 
+  setOverviewHover(id: DeviceId | null, immediate = false): void {
+    const target = this.state?.mode === 'overview' && id && !this.hiddenDevices.has(id) ? id : null;
+    if (this.hovered !== target) {
+      this.hovered = target;
+      this.invalidate();
+    }
+    if (immediate || this.reducedMotion) this.updateHover(Infinity);
+  }
+
+  private updateHover(seconds: number): void {
+    for (const [id, fade] of this.fades) {
+      if (fade.updateHover(id === this.hovered, seconds)) this.invalidate();
+    }
+  }
+
   update(deltaSeconds: number): void {
     this.frameMs = deltaSeconds * 1000;
     this.motion.update(deltaSeconds);
+    if (this.state?.mode === 'overview') this.updateHover(this.reducedMotion ? Infinity : deltaSeconds);
     if (this.pointerAge < .65) {
       this.pointerAge = Math.min(.65, this.pointerAge + deltaSeconds);
       for (const line of [this.trail, this.direction]) {
@@ -246,7 +272,6 @@ export class SceneController {
     this.motion.cancel(); this.state = state;
     const id = state.mode === 'focus' ? state.device : null;
     this.registerPoses(); this.cameraRig.applyPose(this.cameraRig.poseFor(id));
-    this.workstation.showDestination(id);
     this.setDetail(id); this.invalidate();
     this.presentFields();
   }
@@ -261,15 +286,11 @@ export class SceneController {
 
   speakerChannel(x: number, y: number): 'left' | 'right' | null {
     if (this.state?.mode !== 'focus' || this.state.device !== 'audio' || this.state.phase !== 'active') return null;
-    const { screenIdentity, channels, speakerTargets } = this.workstation;
+    const { speakerTargets } = this.workstation;
     this.raycaster.setFromCamera(new Vector2(x / this.width * 2 - 1, 1 - y / this.height * 2), this.cameraRig.camera);
-    const hit = this.raycaster.intersectObjects([screenIdentity, ...speakerTargets], false)[0];
+    const hit = this.raycaster.intersectObjects(speakerTargets, false)[0];
     if (!hit) return null;
-    if (hit.object !== screenIdentity) return channels.find(c => c.target === hit.object)?.side ?? null;
-    if (!hit.uv) return null;
-    const px = hit.uv.x * 900, py = (1 - hit.uv.y) * 500;
-    if (py < 125 || py > 440) return null;
-    return channels.find(c => px >= c.x && px <= c.x + 370)?.side ?? null;
+    return hit.object === speakerTargets[0] ? 'left' : 'right';
   }
 
   pick(x: number, y: number): DeviceId | null {
@@ -282,18 +303,19 @@ export class SceneController {
   keyboard(snapshot: KeyboardSnapshot, guide = false): void { this.keys.update(snapshot, guide); this.invalidate(); }
 
   pointer(snapshot: PointerSnapshot): void {
+    const mouse = this.fades.get('mouse')!;
     this.workstation.mouseButtons.forEach((button, index) => {
       const down = (snapshot.buttons & [1, 2, 8, 16][index]!) !== 0;
       button.object.position.copy(this.workstation.mouseRest[index]!);
       if (index < 2) button.object.position.z -= down ? 0.08 : 0; else button.object.position.x += down ? 0.035 : 0;
-      button.mesh.material = down ? this.materials.ink : index < 2 ? this.materials.paper : this.materials.sideDeep;
+      button.mesh.material = mouse.finish(down ? this.materials.ink : index < 2 ? this.materials.paper : this.materials.sideDeep);
     });
     const wheelDelta=snapshot.wheel.angle-this.wheelObservedAngle;
     this.wheelObservedAngle=snapshot.wheel.angle;
     this.wheelTargetAngle=snapshot.wheel.angle===0?0:this.wheelTargetAngle+MathUtils.clamp(wheelDelta,-Math.PI/3,Math.PI/3);
     this.workstation.mouseWheel.position.z=3.45-(snapshot.buttons&4?.08:0);
     const wheelMesh = this.workstation.mouseWheel.children.find((child) => child instanceof Mesh) as Mesh | undefined;
-    if (wheelMesh) wheelMesh.material = snapshot.buttons & 4 ? this.materials.accent : this.materials.secondary;
+    if (wheelMesh) wheelMesh.material = mouse.finish(snapshot.buttons & 4 ? this.materials.accent : this.materials.secondary);
     const points: Vector3[] = [];
     const plane = new Plane(new Vector3(0, 0, 1), -0.035);
     const ndc = new Vector2();
@@ -338,7 +360,7 @@ export class SceneController {
   }
 
   camera(snapshot: CameraSnapshot): void {
-    this.workstation.cameraLight.mesh.material = snapshot.state === 'live' ? this.materials.accent : this.materials.ink;
+    this.workstation.cameraLight.mesh.material = this.fades.get('camera')!.finish(snapshot.state === 'live' ? this.materials.accent : this.materials.ink);
     const failed = !['idle', 'live', 'requesting'].includes(snapshot.state);
     this.workstation.cameraStatus.setPoints(failed ? [new Vector3(-1.1, -2.42, 1), new Vector3(1.1, -2.42, 3.2)] : []);
     this.invalidate();
@@ -346,20 +368,28 @@ export class SceneController {
 
   controllerStyle(style: LegendStyle): void { this.legends.setStyle(style); this.invalidate(); }
 
-  // Follow the same eased camera move, including reversals and direct switches.
-  // Even a small device on a wide viewport gets its full detail at the endpoint.
-  private setDetail(selected: DeviceId | null, start?: ReadonlyMap<DeviceId, number>, progress = 1): void {
+  private setDetail(selected: DeviceId | null, start?: ReadonlyMap<DeviceId, { detail: number; fade: number }>, progress = 1): void {
     if (this.debugOptions.flat || this.debugOptions.silhouette) return;
+    const fadeProgress = MathUtils.smoothstep(progress, .06, .9);
+    let deskFade = 0;
     for (const id of DEVICE_IDS) {
       const arriving = id === selected;
+      const from = start?.get(id);
+      const background = selected !== null && !arriving;
+      const fade = this.fades.get(id)!;
+      fade.amount = MathUtils.lerp(from?.fade ?? 0, background ? .94 : 0, fadeProgress);
+      deskFade = Math.max(deskFade, fade.amount);
+      this.workstation.fadeShadows(id, fade.amount);
       const mix = arriving ? MathUtils.smoothstep(progress, .24, .93) : MathUtils.smoothstep(progress, 0, .7);
-      const value = MathUtils.lerp(start?.get(id) ?? 0, arriving ? 1 : 0, mix);
+      const value = MathUtils.lerp(from?.detail ?? 0, arriving ? 1 : 0, mix);
       if (this.detailStrength.get(id) === value) continue;
       this.detailStrength.set(id, value);
       this.workstation.detail(id, value);
+      if (id === 'audio') this.speakers.forEach(speaker => speaker.detail(value));
       if (id === 'controller') this.legends.detail(value);
       if (id === 'keyboard') this.keys.detail(value);
     }
+    this.workbench.fadeShadow(deskFade);
   }
 
   gamepad(snapshot: GamepadSnapshot | null): void {
@@ -374,7 +404,7 @@ export class SceneController {
       if (trigger) button.object.rotation.x = -.34 * amount;
       else if (index === 4 || index === 5) button.object.position.y -= pressed ? .156 : 0;
       else if (pressed) button.object.position.z -= index < 4 ? .16 : .085;
-      button.mesh.material = pressed ? this.materials.accent : this.workstation.buttonFinishes.get(index)!;
+      button.mesh.material = pressed ? this.fades.get('controller')!.finish(this.materials.accent) : this.workstation.buttonFinishes.get(index)!;
     }
     this.workstation.sticks.forEach((stick, i) => {
       if (!active) return;
@@ -385,29 +415,15 @@ export class SceneController {
   }
 
   audio(snapshot: AudioSnapshot, nowMs: number): void {
-    if (this.state?.mode === 'focus' && this.state.device === 'audio') {
-      this.workstation.showDestination('audio', snapshot.output ? snapshot.channel : '');
+    for (const speaker of this.speakers) {
+      const playing = snapshot.output && (snapshot.channel === speaker.side || snapshot.channel === 'both');
+      speaker.update(playing, nowMs, this.reducedMotion, this.cameraRig.camera.position, snapshot.outputLevel);
     }
-    this.waves.forEach((wave, index) => {
-      const side = index < 2 ? 0 : 1;
-      if (!snapshot.output || snapshot.channel === (side === 0 ? 'right' : 'left')) { wave.setPoints([]); return; }
-      const t = this.reducedMotion ? .2 + (index % 2) * .4 : ((nowMs / 700 + index / 2) % 1);
-      const radius = 3.5 + t * 7;
-      const driver = this.workstation.drivers[side]!;
-      const ring = Array.from({ length: 33 }, (_, i) => {
-        const angle = (i / 32 - .5) * Math.PI * .72;
-        return driver.localToWorld(new Vector3(Math.cos(angle) * radius * (side === 0 ? -1 : 1), Math.sin(angle) * radius, .3));
-      });
-      wave.setPoints(ring.flatMap((point, i) => i === 0 ? [] : [ring[i - 1]!, point]));
-      // This is initiated playback geometry, not measured acoustic amplitude.
-      wave.object.material.opacity = (1 - t) * .55; wave.object.material.transparent = true;
-      wave.object.material.alphaToCoverage = false;
-    });
     this.invalidate();
   }
 
   microphone(snapshot: MicrophoneSnapshot): void {
-    this.workstation.micLight.mesh.material = snapshot.state === 'live' ? this.materials.accent : this.materials.ink;
+    this.workstation.micLight.mesh.material = this.fades.get('microphone')!.finish(snapshot.state === 'live' ? this.materials.accent : this.materials.ink);
     const points: Vector3[] = [];
     if (snapshot.state === 'live') for (let i = 0; i < 64; i++) points.push(this.workstation.micEffect.localToWorld(new Vector3(i / 63 * 21, 0, (snapshot.waveform[Math.floor(i / 64 * snapshot.waveform.length)] ?? 0) * 6)));
     else if (!['idle', 'requesting'].includes(snapshot.state)) points.push(this.workstation.micEffect.localToWorld(new Vector3(0, 0, -1)), this.workstation.micEffect.localToWorld(new Vector3(2, 0, 1)));
@@ -482,7 +498,7 @@ export class SceneController {
       this.workstation.solids.forEach(solid => { solid.mesh.material = this.materials.white; });
       this.workstation.screen.material.color.set(0xffffff);
       this.keys.inspect(); this.workstation.cameraStatus.object.visible = false;
-      this.trail.object.visible = false; this.waveform.object.visible = false; this.waves.forEach(wave => { wave.object.visible = false; });
+      this.trail.object.visible = false; this.waveform.object.visible = false;
       this.direction.object.visible = false;
     }
     if (this.debugOptions.silhouette) {
@@ -490,7 +506,7 @@ export class SceneController {
       this.legends.detail(0);
       this.workstation.solids.forEach(solid => { solid.mesh.material = this.materials.ink; });
       this.worldRoot.traverse(object => { if (object.name === 'ContactShadow' || object.name === 'FocusDetail') object.visible = false; });
-      this.trail.object.visible = false; this.waveform.object.visible = false; this.waves.forEach(wave => { wave.object.visible = false; }); this.workstation.cameraStatus.object.visible=false;
+      this.trail.object.visible = false; this.waveform.object.visible = false; this.workstation.cameraStatus.object.visible=false;
       this.direction.object.visible = false;
     }
     this.debug?.update();
@@ -502,10 +518,11 @@ export class SceneController {
   dispose(): void {
     this.motion.cancel();
     this.workstation.dispose();
+    this.fades.forEach(fade => fade.dispose());
     this.workbench.dispose();
     this.keys.dispose(); this.trail.dispose();
     this.direction.dispose(); this.measurementField.dispose();
-    this.waveform.dispose(); this.waves.forEach((wave) => wave.dispose()); this.screenTexture?.dispose(); this.legends.dispose();
+    this.waveform.dispose(); this.speakers.forEach(speaker => speaker.dispose()); this.screenTexture?.dispose(); this.legends.dispose();
     this.debug?.dispose();
     this.scene.clear();
     this.worldRoot.clear();

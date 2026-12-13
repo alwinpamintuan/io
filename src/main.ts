@@ -43,9 +43,11 @@ function startApplication(): () => void {
   let dismissal: ReturnType<typeof setTimeout> | undefined;
   const reveal = (id: DeviceId | null, pointerX?: number): void => {
     clearTimeout(dismissal);
+    dismissal = undefined;
+    scene.setOverviewHover(id ?? focused, pointerX === undefined && focused !== null);
     overlay.overviewField?.hover(id ?? focused, pointerX);
   };
-  const dismiss = (): void => { clearTimeout(dismissal); dismissal = setTimeout(() => reveal(null), 120); };
+  const dismiss = (): void => { dismissal ??= setTimeout(() => reveal(null), 120); };
   overlay.overviewField?.setInteraction({ enter: reveal, leave: dismiss, activate: id => router.navigate(id) });
   DEVICE_IDS.forEach((id) => {
     const button = document.createElement('button'); button.type = 'button'; designDeviceButton(button, id);

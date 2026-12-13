@@ -78,10 +78,8 @@ button:disabled { opacity:.4; cursor:default; }
   border-radius:50%; cursor:pointer; text-decoration:none;
 }
 .overview-link .control-icon { width:23px; height:23px; }
-.overview-link:hover { background:var(--hover); }
 .site-info { position:absolute; z-index:30; top:24px; right:24px; }
 .site-info summary { width:48px; height:48px; list-style:none; margin-left:auto; }
-.site-info summary:hover { background:var(--paper); color:var(--accent); }
 .site-info summary::-webkit-details-marker { display:none; }
 .site-info[open] { width:min(66ch,calc(100% - 48px)); }
 .test-guide, .choice-options, .pattern-options {
@@ -102,8 +100,10 @@ button:disabled { opacity:.4; cursor:default; }
   font-size:14px; line-height:1.5; font-weight:500;
 }
 .control-tooltip { position:fixed; z-index:1000; pointer-events:none; font-size:13px; border-radius:16px; }
+.overview-label { display:flex; align-items:center; gap:7px; border-radius:24px; padding-right:10px; }
+.overview-label .control-icon { width:15px; height:15px; color:var(--accent); }
+.overview-label[inert] { visibility:hidden; pointer-events:none; }
 .dock-caption { font-size:15px; padding:7px 18px; border-radius:24px; }
-.overview-label:hover { background:var(--selected); color:var(--accent); }
 .overview-hint { position:absolute; bottom:124px; left:0; right:0; margin:0; text-align:center; pointer-events:none; }
 #app:not([data-view=overview]) .overview-hint { display:none; }
 .overview-hint button, .check-steps button, .check-summary button {
@@ -112,7 +112,6 @@ button:disabled { opacity:.4; cursor:default; }
   font-size:13px; font-weight:600;
 }
 .overview-hint .control-icon { width:17px; height:17px; }
-:is(.overview-hint,.check-steps,.check-summary) button:hover { background:var(--accent); color:white; }
 .check-steps:not([hidden]) {
   position:absolute; z-index:18; top:20px; right:90px;
   display:flex; align-items:center; gap:4px; padding:4px 6px 4px 14px; border-radius:28px;
@@ -120,7 +119,7 @@ button:disabled { opacity:.4; cursor:default; }
 }
 .check-steps span { margin-right:5px; }
 .check-steps button { padding:0 10px; }
-.check-steps button:not(:first-of-type):not(:hover) { color:var(--ink); background:transparent; }
+.check-steps button:where(:not(:first-of-type)) { color:var(--ink); background:transparent; }
 .check-summary {
   width:min(350px,92vw); max-height:90dvh; padding:24px; border:none; border-radius:20px;
   background:var(--paper); color:var(--ink);
@@ -134,7 +133,6 @@ button:disabled { opacity:.4; cursor:default; }
   .check-steps button { padding:0 8px; }
 }
 
-/* The active background tracks button geometry, including on overflow. */
 .device-navigation, .fallback-navigation {
   position:absolute; z-index:20; bottom:24px; left:50%; transform:translateX(-50%);
   display:flex; align-items:center; gap:4px; padding:8px; width:max-content; max-width:calc(100% - 24px);
@@ -144,12 +142,11 @@ button:disabled { opacity:.4; cursor:default; }
   position:relative; z-index:1; display:grid; place-items:center; align-content:center;
   width:44px; min-width:44px; height:44px; border-radius:24px; color:var(--ink);
 }
-:is(.device-navigation,.fallback-navigation) button:is(:hover,:focus-visible) { background:var(--selected); color:var(--accent); }
+:is(.device-navigation,.fallback-navigation) button:focus-visible { background:var(--selected); color:var(--accent); }
 :is(.device-navigation,.fallback-navigation) button[aria-pressed=true] { color:var(--accent); background:transparent; }
 :is(.device-navigation,.fallback-navigation) button span { display:none; }
 .dock-selection {
   position:absolute; border-radius:40px; background:var(--selected); pointer-events:none;
-  opacity:0; transition:transform 220ms var(--ease-ui),opacity 140ms var(--ease-ui);
 }
 @media (min-width:720px) and (min-height:620px) {
   .device-navigation, .fallback-navigation { padding:12px 20px; gap:7px; border-radius:48px; }
@@ -157,7 +154,6 @@ button:disabled { opacity:.4; cursor:default; }
   :is(.device-navigation,.fallback-navigation) .control-icon { width:30px; height:30px; }
   .overview-hint { inset:24px 88px auto auto; }
   .overview-hint button { background:var(--panel); color:var(--ink); min-height:48px; border:1px solid var(--line); }
-  .overview-hint button:hover { background:var(--paper); color:var(--accent); }
 }
 @media (max-width:700px) {
   .view-header { left:16px; top:16px; padding:2px 4px 2px 12px; gap:8px; }
@@ -199,9 +195,7 @@ button:disabled { opacity:.4; cursor:default; }
 .test-controls .glyph-control.labeled-action { width:auto; padding:0 13px; }
 .test-controls .labeled-channel { width:auto; font-size:12px; padding:0 8px; }
 .test-controls > button, .test-controls .choice-trigger { background:var(--hover); }
-.test-controls button:not(:disabled):hover { background:#e1e7f0; }
 .test-controls .labeled-action:not(.secondary-action):not(:disabled) { background:var(--ink); color:white; }
-.test-controls .labeled-action:not(.secondary-action):not(:disabled):hover { background:var(--accent); }
 .test-controls button:is([aria-expanded=true],[aria-selected=true]):not(:disabled) { background:var(--selected); color:var(--accent); }
 .test-controls button:is(.labeled-action,.glyph-control,.pattern-glyph)[aria-pressed=true]:not(:disabled) { background:var(--accent); color:white; }
 .semantic-choice { display:none; }
@@ -352,16 +346,66 @@ button:disabled { opacity:.4; cursor:default; }
 
 .motion-debug { position: absolute; bottom: 18px; left: 28px; max-width: min(600px, 90vw); background: var(--paper); font-size: 10px; }
 .motion-debug pre { white-space: pre-wrap; }
-button, .overview-link, .site-info summary { transition:background-color 150ms var(--ease-ui),color 150ms var(--ease-ui); }
-button:active:not(:disabled), .overview-link:active, .site-info summary:active { opacity:.78; }
-@media (prefers-reduced-motion:no-preference) {
-  .choice-options, .pattern-options, .control-tooltip[data-instant=false], .overview-label { transition:opacity 130ms var(--ease-ui); }
-  @starting-style {
-    .choice-options:not([hidden]), .pattern-options:not([hidden]), .control-tooltip:not([hidden])[data-instant=false], .overview-label:not([hidden]) { opacity:0; }
+@media (hover:hover) and (pointer:fine) {
+  .overview-link:hover { background:var(--hover); }
+  .site-info summary:hover { background:var(--paper); color:var(--accent); }
+  .overview-label:hover { background:var(--selected); color:var(--accent); }
+  :is(.overview-hint,.check-steps,.check-summary) button:hover { background:var(--accent); color:white; }
+  @media (min-width:720px) and (min-height:620px) {
+    .overview-hint button:hover { background:var(--paper); color:var(--accent); }
   }
+  button[data-device][aria-pressed=false]:hover { background:var(--hover); color:var(--accent); }
+  .test-controls button:enabled:where(:hover) { background:#e1e7f0; }
+  .test-controls .labeled-action:not(.secondary-action):enabled:hover { background:var(--accent); }
 }
-@media (prefers-reduced-motion:reduce) {
-  .dock-selection, button, .overview-link, .site-info summary { transition:none; }
+
+:is(button:enabled,.overview-link,.site-info summary):active { opacity:.78; }
+.choice-trigger[aria-expanded=true] .control-icon:last-child { transform:rotate(180deg); }
+@media (prefers-reduced-motion:no-preference) {
+  :is(button,.overview-link,.site-info summary):not(:focus-visible) {
+    transition:background-color 150ms var(--ease-ui),color 150ms var(--ease-ui),transform 100ms var(--ease-ui);
+  }
+  :is(button:enabled,.overview-link,.site-info summary):not(:focus-visible):active {
+    opacity:.9; transform:scale(.97); transition-duration:150ms,150ms,160ms;
+  }
+  /* Keep the original edges clickable while the surface compresses. */
+  :is(button:enabled,.overview-link,.site-info summary):not(:focus-visible):active::after {
+    content:''; position:absolute; inset:-1.55%; border-radius:inherit;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    button[data-device] .control-icon, .overview-hint .control-icon, .overview-label .control-icon { transition:transform 160ms var(--ease-ui); }
+    button[data-device]:hover:not(:active,:focus-visible) .control-icon { transform:translateY(-2px); }
+    :is(.overview-hint button,.overview-label):hover:not(:active,:focus-visible) .control-icon { transform:translateX(2px); }
+    button.overview-label[data-pointer] {
+      transition:opacity 130ms var(--ease-ui),scale 160ms var(--ease-ui),visibility 130ms,
+        background-color 150ms var(--ease-ui),color 150ms var(--ease-ui),transform 100ms var(--ease-ui);
+    }
+    .overview-label[data-pointer][inert] { opacity:0; scale:.95; }
+    @starting-style {
+      .overview-label[data-pointer] { opacity:0; scale:.95; }
+    }
+  }
+
+  nav:not(:has(:focus-visible)) .dock-selection {
+    transition:transform 220ms var(--ease-ui),opacity 140ms var(--ease-ui),scale 160ms var(--ease-ui);
+  }
+  .choice-options, .pattern-options { transform-origin:bottom center; }
+  .test-guide { transform-origin:top right; }
+  .site-info:not([open]) .test-guide { opacity:0; scale:.97; }
+  :is(.inline-choice,.pattern-rail):not(:has(:focus-visible)) {
+    .choice-trigger .control-icon:last-child { transition:transform 160ms var(--ease-ui); }
+    .choice-options, .pattern-options { transition:opacity 130ms var(--ease-ui),scale 160ms var(--ease-ui); }
+  }
+  .site-info[open] summary:not(:focus-visible) + .test-guide, .control-tooltip[data-instant=false] {
+    transition:opacity 130ms var(--ease-ui),scale 160ms var(--ease-ui);
+  }
+  .check-summary:not(:has(:focus-visible)) { transition:opacity 160ms var(--ease-ui),scale 200ms var(--ease-ui); }
+  .check-summary:not(:has(:focus-visible))::backdrop { transition:opacity 160ms var(--ease-ui); }
+  @starting-style {
+    .dock-selection, .choice-options, .pattern-options, .control-tooltip[data-instant=false],
+    .site-info[open] .test-guide, .check-summary[open] { opacity:0; scale:.97; }
+    .check-summary[open]::backdrop { opacity:0; }
+  }
 }
 @media (prefers-reduced-transparency:reduce) {
   :root { --panel:#fffefc; }

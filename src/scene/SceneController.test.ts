@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Box3, Color, Matrix4, Raycaster, Vector3, type BufferGeometry, type InstancedMesh, type ShaderMaterial } from 'three';
+import { Box3, Color, Matrix4, Raycaster, Vector3, type BufferGeometry, type InstancedMesh, type Mesh, type ShaderMaterial } from 'three';
 import { SceneStore } from '../app/state';
 import { DEVICE_IDS } from '../app/state';
 import { SceneController } from './SceneController';
@@ -48,6 +48,45 @@ describe('scene navigation integration', () => {
     expect(scene.overviewBounds('monitor').visible).toBe(true);
     scene.dispose();
   });
+  it('keeps each selected device at full contrast and restores the desk on return', () => {
+    const { scene, dispatch } = fixture(true);
+    const shadow = scene.workbench.surface.material;
+    const resting = shadow.opacity;
+    const fades = DEVICE_IDS.map(id => {
+      const mesh = scene.workstation.visuals.get(id)!.getObjectByProperty('isMesh', true) as Mesh;
+      const material = mesh.material as ShaderMaterial;
+      const shader = { uniforms: {}, fragmentShader: '#include <colorspace_fragment>' } as Parameters<typeof material.onBeforeCompile>[0];
+      material.onBeforeCompile(shader, {} as Parameters<typeof material.onBeforeCompile>[1]);
+      return { id, fade: shader.uniforms.deskFade! };
+    });
+    for (const device of [...DEVICE_IDS, null]) {
+      dispatch({ type: 'navigate', device }); scene.update(.7);
+      for (const { id, fade } of fades) {
+        if (device === null || id === device) expect(fade.value).toBe(0);
+        else expect(fade.value).toBeGreaterThan(.8);
+      }
+      if (device === null) expect(shadow.opacity).toBe(resting);
+      else expect(shadow.opacity).toBeLessThan(resting);
+    }
+    scene.dispose();
+  });
+
+  it('continues the contact shadow fade across an interrupted switch', () => {
+    const { scene, dispatch } = fixture();
+    const shadow = scene.deviceRoots.get('keyboard')!.getObjectByName('ContactShadow') as Mesh<BufferGeometry, ShaderMaterial>;
+    const opacity = shadow.material.uniforms.opacity!;
+    const resting = opacity.value;
+    dispatch({ type: 'navigate', device: 'mouse' }); scene.update(.08);
+    const partial = opacity.value;
+    expect(partial).toBeGreaterThan(resting * .1);
+    expect(partial).toBeLessThan(resting);
+    dispatch({ type: 'navigate', device: 'keyboard' });
+    expect(opacity.value).toBe(partial);
+    scene.update(.7);
+    expect(opacity.value).toBe(resting);
+    scene.dispose();
+  });
+
   it('preserves physical layout during focus and direct switches', () => {
     const { scene, dispatch } = fixture();
     const positions = () => scene.workstation.drivers.map(driver => driver.getWorldPosition(new Vector3()));
@@ -73,7 +112,7 @@ describe('scene navigation integration', () => {
     scene.dispose();
   });
 
-  it('picks physical cabinets and matching stereo screen channels only during the audio test', () => {
+  it('picks only the cabinets during the speaker test and leaves the monitor inactive', () => {
     const { scene, dispatch } = fixture();
     dispatch({ type: 'navigate', device: 'audio' });
     scene.update(.1);
@@ -88,22 +127,73 @@ describe('scene navigation integration', () => {
         const point = driver.getWorldPosition(new Vector3()).project(scene.cameraRig.camera);
         expect(scene.speakerChannel((point.x+1)*width/2,(1-point.y)*height/2)).toBe(side);
         expect(scene.speakerChannel(screen.left + (screen.right-screen.left)*(i ? .75 : .25),
-          (screen.top+screen.bottom)/2)).toBe(side);
+          (screen.top+screen.bottom)/2)).toBeNull();
       }
       expect(scene.speakerChannel((screen.left+screen.right)/2,(screen.top+screen.bottom)/2)).toBeNull();
     }
     scene.dispose();
   });
 
-  it('keeps both speakers in frame with reduced motion', () => {
+  it('launches waves from the selected woofer toward the viewer and clears them on stop and exit', () => {
+    const { scene, dispatch } = fixture();
+    const screenMap = scene.workstation.screenIdentity.material.map!;
+    const version = screenMap.version;
+    dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
+    const left = scene.workstation.drivers[0]!.getObjectsByProperty('name', 'SoundWave');
+    const right = scene.workstation.drivers[1]!.getObjectsByProperty('name', 'SoundWave');
+    const tone = { output: true, outputLevel: 1, channel: 'left', error: null } as const;
+    scene.audio(tone, 100);
+    const wave = left[0]!;
+    const distance = () => wave.getWorldPosition(new Vector3()).distanceTo(scene.cameraRig.camera.position);
+    const initial = distance(), radius = wave.scale.x;
+    expect(left.filter(w => w.visible)).toHaveLength(1);
+    expect(right.some(w => w.visible)).toBe(false);
+    scene.audio(tone, 420);
+    expect(distance()).toBeLessThan(initial);
+    expect(wave.scale.x).toBeGreaterThan(radius);
+    expect(left.filter(w => w.visible).length).toBeGreaterThan(1);
+    scene.audio({ ...tone, channel: 'right' }, 430);
+    expect(left.some(w => w.visible)).toBe(false);
+    expect(right[0]!.visible).toBe(true);
+    scene.audio({ ...tone, output: false, outputLevel: 0 }, 440);
+    expect(right.some(w => w.visible)).toBe(false);
+    expect(screenMap.version).toBe(version);
+    scene.audio({ ...tone, channel: 'both' }, 500);
+    dispatch({ type: 'navigate', device: 'mouse' }); scene.update(.7);
+    for (const driver of scene.workstation.drivers) {
+      expect(driver.getObjectByName('SpeakerChannel')!.visible).toBe(false);
+      expect(driver.getObjectByName('PlaybackRing')!.visible).toBe(false);
+      expect(driver.getObjectsByProperty('name', 'SoundWave').some(w => w.visible)).toBe(false);
+    }
+    scene.dispose();
+  });
+
+  it('keeps both channels and their static reduced-motion waves in frame', () => {
     const { scene, dispatch } = fixture(true);
     dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
-    for (const width of [1440, 700]) {
-      scene.resize(width, 900, 1);
+    const tone = { output: true, outputLevel: 1, channel: 'both', error: null } as const;
+    for (const [width, height] of [[1440, 900], [1200, 800], [390, 844], [844, 390]] as const) {
+      const inset = height < 500 ? 150 : 190;
+      scene.resize(width, height, 1, inset);
+      scene.audio(tone, 0);
+      const waves = scene.worldRoot.getObjectsByProperty('name', 'SoundWave');
+      scene.worldRoot.updateMatrixWorld(true);
+      const poses = waves.map(wave => wave.matrixWorld.clone());
+      scene.audio(tone, 350);
+      scene.worldRoot.updateMatrixWorld(true);
+      expect(waves.map(wave => wave.matrixWorld)).toEqual(poses);
       for (const driver of scene.workstation.drivers) {
-        const origin = driver.getWorldPosition(new Vector3()).project(scene.cameraRig.camera);
-        expect(Math.abs(origin.x)).toBeLessThan(1);
-        expect(Math.abs(origin.y)).toBeLessThan(1);
+        expect(driver.getObjectByName('SpeakerChannel')!.visible).toBe(true);
+        expect(driver.getObjectByName('SoundWave')!.visible).toBe(true);
+      }
+      for (const wave of waves) {
+        for (let i = 0; i < 32; i++) {
+          const angle = i * Math.PI / 16;
+          const p = wave.localToWorld(new Vector3(Math.cos(angle), Math.sin(angle), 0)).project(scene.cameraRig.camera);
+          expect(Math.abs(p.x)).toBeLessThan(1);
+          expect(p.y).toBeLessThan(1);
+          expect((1 - p.y) * height / 2).toBeLessThan(height - inset);
+        }
       }
     }
     scene.dispose();
@@ -126,7 +216,7 @@ describe('scene navigation integration', () => {
     expect(roots.map(r => r.position)).toEqual(positions);
     scene.setDeviceVisibility([]); expect(scene.cameraRig.snapshot()).toEqual(original); scene.dispose();
   });
-  it('finishes interrupted visibility transitions and keeps drafting outside physical annotation bounds', () => {
+  it('finishes interrupted visibility transitions and excludes measurement graphics from device bounds', () => {
     const { scene, store, dispatch } = fixture();
     dispatch({ type: 'navigate', device: 'mouse' }); scene.update(.2);
     scene.setDeviceVisibility(['microphone']); scene.update(.7);
@@ -181,7 +271,7 @@ describe('scene navigation integration', () => {
     const snapshot={buttons:5,clickMs:null,wheel:{x:0,y:10000,mode:0,angle:150},trail:[]};
     scene.pointer(snapshot);
     const button=scene.workstation.mouseButtons[0]!;
-    expect(button.mesh.material).toBe(scene.materials.ink);
+    expect(button.mesh.material.color.getHex()).toBe(PALETTE.ink);
     expect(button.object.position.z).toBeLessThan(scene.workstation.mouseRest[0]!.z);
     scene.update(.09); expect(scene.workstation.mouseWheel.rotation.x).toBeGreaterThan(0);
     expect(scene.workstation.mouseWheel.rotation.x).toBeLessThanOrEqual(Math.PI/3);
@@ -202,7 +292,7 @@ describe('scene navigation integration', () => {
     expect(bumper.position.y).toBeLessThan(buttonRest.get(5)!.y);
     expect(controls.get(4)!.object.position).toEqual(buttonRest.get(4));
     const positions = scene.workstation.sticks.map(stick => stick.position.clone()); scene.controllerStyle('Xbox'); scene.gamepad(snapshot); expect(scene.workstation.sticks.map(stick => stick.position)).toEqual(positions);
-    snapshot.pressed[0] = true; scene.gamepad(snapshot); expect(controls.get(0)!.mesh.material).toBe(scene.materials.accent);
+    snapshot.pressed[0] = true; scene.gamepad(snapshot); expect(controls.get(0)!.mesh.material.color.getHex()).toBe(PALETTE.accent);
     snapshot.buttons[6] = 1;
     scene.gamepad(snapshot);
     expect(trigger.rotation.x).toBeLessThan(partial);

@@ -20,9 +20,9 @@ I/O is a static, client-side peripheral tester. The workstation is the interface
 ## Scene and motion
 
 - Use one persistent Three.js scene, perspective camera and render loop. Work in centimeters with X right, Y rearward and Z up. Ground devices at Z=0. Keep the studio outside device roots, hit targets and measurement bounds.
-- Anchor the desk around the monitor with speakers on both sides, keyboard in front, controller on the left and mouse on the right. Parent the webcam to the monitor mount. Keep nearby hardware visible during inspection.
+- Anchor the desk around the monitor with speakers on both sides, keyboard in front, controller on the left and mouse on the right. Parent the webcam to the monitor mount. During any test, fade surrounding hardware and its contact shadows while keeping the selected device and its feedback at full contrast. Restore the whole desk on return.
 - Use warm matte clay housings, soft bevels, diffuse lighting and contact shadows. Reserve depth for hardware. Use flat light controls, graphite text, blue interaction cues and green for observed inputs. Pair color with shape or text. Keep legends, diagnostics and test patterns unlit.
-- Reveal one clickable name beside the hovered or focused device. Hide overview labels during navigation. Project overlays from hardware anchors using full canvas coordinates. Leave room for controls and avoid covering the inspection area.
+- Highlight the hovered or focused device and show one clickable name beside it. Clear both during navigation. Project overlays from hardware anchors using full canvas coordinates. Keep controls and the inspection area clear.
 - Move the camera between fixed devices. Reveal key legends, wheel tread, grilles and controller details on approach, including on small screens. Keep thumb caps distinct at rest. Bring out button contrast, inset rings and touchpad texture in focus.
 - Interrupt motion from the current pose and detail level. Guard completion callbacks with the navigation revision. Preserve continuity on resize and restore the resting pose on return. Keep feedback immediate. Use brief transitions and static effects with reduced motion.
 
@@ -31,7 +31,8 @@ I/O is a static, client-side peripheral tester. The workstation is the interface
 - Keep pressed and previously observed inputs distinct. Reset clears keyboard coverage. System shortcuts and missing keys can limit coverage.
 - Use one gamepad snapshot for the face, shoulders and sticks. Preview labels before connection. Apply the browser's standard mapping independently of the label choice. Show indexed diagnostics for unknown layouts.
 - Align the shoulder silhouette to the player's hands. Separate digital presses from trigger travel and stick clicks from movement. Preserve both axis values on diagonals. Reference rings do not establish dead zones.
-- Keep the monitor dark outside display patterns and speaker selection. Preserve pattern aspect ratio and fullscreen controls. Keep both speakers in frame and use short, conservative tones with a Stop control.
+- Keep the monitor dark outside display patterns. Preserve pattern aspect ratio and fullscreen controls.
+- Keep both speakers in frame. Anchor channel labels and playback waves to the woofers. Use short, conservative tones with a Stop control.
 - Fit webcam video beside the device on wide screens and below it on narrow screens. Preserve its aspect ratio and offer explicit mirroring.
 
 ## Performance, privacy and verification

@@ -1,13 +1,14 @@
 import type { DeviceId, SceneState } from '../app/state';
 import { DEVICES, DEVICE_IDS } from '../app/devices';
 import type { SceneController } from '../scene/SceneController';
+import { icon } from './icons';
 
-/** A single interactive name, positioned in the free space beside the device. */
 export class OverviewField {
   private active: DeviceId | null = null;
   private enabled = true;
   private rightSide = false;
   private readonly label = document.createElement('button');
+  private readonly caption = document.createElement('span');
   private interaction?: { enter: (id: DeviceId) => void; leave: () => void; activate: (id: DeviceId) => void };
 
   constructor(private readonly parent: HTMLElement, private readonly scene: Pick<SceneController, 'overviewBounds'>) {
@@ -15,6 +16,7 @@ export class OverviewField {
     this.label.className = 'overview-label';
     this.label.tabIndex = -1;
     this.label.hidden = true;
+    this.label.append(this.caption, icon('arrow-right'));
     this.label.addEventListener('pointerenter', () => { if (this.active) this.interaction?.enter(this.active); });
     this.label.addEventListener('pointerleave', () => this.interaction?.leave());
     this.label.addEventListener('click', () => { if (this.active) this.interaction?.activate(this.active); });
@@ -25,7 +27,10 @@ export class OverviewField {
 
   state(state: SceneState): void {
     this.enabled = state.mode === 'overview';
-    if (!this.enabled) this.hover(null);
+    if (!this.enabled) {
+      this.active = null;
+      this.label.hidden = true;
+    }
   }
 
   hover(id: DeviceId | null, pointerX?: number): void {
@@ -35,9 +40,13 @@ export class OverviewField {
     if (this.active === id && (pointerX === undefined || right === this.rightSide)) return;
     this.rightSide = right;
     this.active = id;
-    this.label.hidden = !id;
-    if (!id) return;
-    this.label.textContent = DEVICES[id].name;
+    if (!id) {
+      this.label.inert = true;
+      return;
+    }
+    this.label.inert = false;
+    this.label.toggleAttribute('data-pointer', pointerX !== undefined);
+    this.caption.textContent = DEVICES[id].name;
     this.label.ariaLabel = 'Test ' + id;
     this.update();
   }
@@ -59,10 +68,12 @@ export class OverviewField {
       ...Array.from(this.parent.querySelectorAll('.view-header,.site-info,.overview-hint button,.device-navigation'),
         el => el.getBoundingClientRect()),
     ];
-    // Choose the nearest open edge, keeping the label clear of hardware and controls.
+    // Diagonal candidates fit the webcam label above the monitor.
     const candidates = obstacles.flatMap(box => [
       [cx, box.top - h - 8], [cx, box.bottom + 8],
       [box.left - w - 8, cy], [box.right + 8, cy],
+      [b.left - w - 8, box.top - h - 8], [b.right + 8, box.top - h - 8],
+      [b.left - w - 8, box.bottom + 8], [b.right + 8, box.bottom + 8],
     ] as const);
     const position = candidates.map(([x, y]) => ({
       x: Math.max(8, Math.min(maxX, x)), y: Math.max(8, Math.min(maxY, y)),
@@ -74,6 +85,9 @@ export class OverviewField {
     if (position) {
       this.label.style.left = position.x + 'px';
       this.label.style.top = position.y + 'px';
+      const originX = Math.max(0, Math.min(w, anchorX - position.x));
+      const originY = Math.max(0, Math.min(h, cy + h / 2 - position.y));
+      this.label.style.transformOrigin = `${originX}px ${originY}px`;
     }
   }
 

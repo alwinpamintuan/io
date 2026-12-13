@@ -1,4 +1,3 @@
-/** Shared discoverability for pointer, keyboard, touch, and native fullscreen. */
 export function installTooltips(): () => void {
   const tip = document.createElement('div'); tip.id = 'io-control-tooltip'; tip.className = 'control-tooltip';
   tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.append(tip);
@@ -25,9 +24,13 @@ export function installTooltips(): () => void {
     tip.hidden = false;
     element.setAttribute('aria-describedby', [element.getAttribute('aria-describedby'), tip.id].filter(Boolean).join(' '));
     const box = element.getBoundingClientRect();
-    tip.style.left = `${Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, box.left + box.width / 2 - tip.offsetWidth / 2))}px`;
+    const center = box.left + box.width / 2;
+    const left = Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, center - tip.offsetWidth / 2));
+    tip.style.left = left + 'px';
     const top = dock?.getBoundingClientRect().top ?? box.top;
-    const y = top > tip.offsetHeight + 18 ? top - tip.offsetHeight - 8 : box.bottom + 8;
+    const above = top > tip.offsetHeight + 18;
+    const y = above ? top - tip.offsetHeight - 8 : box.bottom + 8;
+    tip.style.transformOrigin = `${center - left}px ${above ? 'bottom' : 'top'}`;
     tip.style.top = Math.max(12, Math.min(innerHeight - tip.offsetHeight - 12, y)) + 'px';
   };
   const dockDelay = (element: HTMLElement) => element.closest('nav') ? 120 : 280;

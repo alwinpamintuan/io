@@ -36,16 +36,23 @@ export function updateDockSelection(nav: HTMLElement, device: DeviceId | null): 
   const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button[data-device]')];
   buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.device === device)));
   let indicator = nav.querySelector<HTMLElement>('.dock-selection');
-  if (!indicator) { indicator = document.createElement('span'); indicator.className = 'dock-selection'; indicator.ariaHidden = 'true'; nav.prepend(indicator); }
+  if (!indicator) {
+    indicator = document.createElement('span');
+    indicator.className = 'dock-selection';
+    indicator.ariaHidden = 'true';
+    indicator.hidden = true;
+    nav.prepend(indicator);
+  }
   const selected = buttons.find(button => button.dataset.device === device), first = buttons[0];
-  indicator.style.opacity = selected ? '1' : '0';
-  if (!selected || !first) return;
+  if (!selected || !first) { indicator.hidden = true; return; }
   if (selected.offsetLeft < nav.scrollLeft || selected.offsetLeft + selected.offsetWidth > nav.scrollLeft + nav.clientWidth) {
     nav.scrollLeft = selected.offsetLeft - (nav.clientWidth - selected.offsetWidth) / 2;
   }
   indicator.style.left = `${first.offsetLeft}px`; indicator.style.top = `${selected.offsetTop}px`;
   indicator.style.width = `${selected.offsetWidth}px`; indicator.style.height = `${selected.offsetHeight}px`;
   indicator.style.transform = `translateX(${selected.offsetLeft - first.offsetLeft}px)`;
+  // Measure and position before showing so only device-to-device switches slide.
+  indicator.hidden = false;
 }
 
 export function designButton(button: HTMLButtonElement, label: string, name = label): void {
@@ -112,10 +119,11 @@ export function syncChoices(parent: HTMLElement): void {
     const direction = { right: 'arrow-right', left: 'arrow-left', up: 'arrow-left', down: 'arrow-right' }[value];
     const name = patterns ? PATTERN_ICONS[select.value] ?? 'monitor' : label === 'Tone frequency' ? 'audio-lines' : label.startsWith('Motion speed') ? 'gauge' : label === 'Motion direction' ? direction ?? 'arrow-right' : label === 'Connected controller' ? 'gamepad-2' : 'settings-2';
     const symbol = icon(name); if (label === 'Motion direction' && (value === 'up' || value === 'down')) symbol.style.transform = 'rotate(90deg)';
+    const chevron = trigger.lastElementChild ?? icon('chevron-down');
     trigger.replaceChildren(symbol);
     if (label === 'Tone frequency' || label.startsWith('Motion speed')) { const number = document.createElement('span'); number.textContent = label === 'Tone frequency' ? `${value} Hz` : value; trigger.append(number); }
     if (label === 'Controller legend style') trigger.append(value);
-    trigger.append(icon('chevron-down'));
+    trigger.append(chevron);
     explain(trigger, `${label}: ${value === '—' ? 'No device detected' : value}`);
     if (signature !== choice.signature) {
       choice.signature = signature; list.replaceChildren();

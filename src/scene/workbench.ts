@@ -8,6 +8,7 @@ export function createWorkbench(renderer: WebGLRenderer, inspection = false, noS
   const backdrop = createStudioBackdrop(); backdrop.object.visible = !inspection;
   const geometry = new PlaneGeometry(2000, 2000);
   const material = new ShadowMaterial({ color: 0x3b3841, opacity: .25, depthWrite: false });
+  const restingOpacity = material.opacity;
   const surface = new Mesh(geometry, material); surface.name = 'SupportSurface';
   surface.receiveShadow = !inspection && !noShadow; surface.visible = !inspection && !noShadow;
   const fill = new HemisphereLight(0xfffefd, 0xadacb2, 1.83);
@@ -28,6 +29,7 @@ export function createWorkbench(renderer: WebGLRenderer, inspection = false, noS
   root.add(backdrop.object, surface, fill, key, key.target);
   return {
     root, surface,
+    fadeShadow(amount: number) { material.opacity = restingOpacity * (1 - amount); },
     update(camera: Camera, reduced = false) { backdrop.update(camera, reduced); },
     resize(width: number, height: number) { backdrop.resize(width, height); },
     dispose() {

@@ -1,4 +1,3 @@
-// Behavioral acceptance for the icon dock, progressive help, and named pickers.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -11,7 +10,6 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-    // Optional review captures use real browser viewport dimensions, outside source.
     if (process.env.IO_CAPTURE_DIR) {
       const directory = path.resolve(process.env.IO_CAPTURE_DIR); await fs.mkdir(directory, { recursive: true });
       const routes = [[null, ''], ['keyboard', 'keyboard-test/'], ['mouse', 'mouse-test/'], ['monitor', 'monitor-test/'], ['camera', 'webcam-test/'], ['controller', 'controller-test/'], ['audio', 'speaker-test/'], ['microphone', 'microphone-test/']];
@@ -75,7 +73,9 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await nextPattern.focus(); await page.getByRole('tooltip').waitFor({ state: 'visible' });
     await page.keyboard.press('Enter');
     assert.equal(await page.getByRole('tooltip').isVisible(), false, 'Activation dismisses keyboard help');
-    await picker.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('End'); await page.keyboard.press('Enter');
+    await picker.focus(); await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('.pattern-options').evaluate(menu => menu.getAnimations().length), 0, 'Keyboard selection opens immediately');
+    await page.keyboard.press('End'); await page.keyboard.press('Enter');
     assert.equal(await page.locator('.pattern-options button[data-value=timing]').getAttribute('aria-pressed'), 'true');
     await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
     await page.waitForFunction(() => !!document.fullscreenElement);
@@ -84,10 +84,13 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     assert.ok(await page.getByRole('tooltip').evaluate(tip => document.fullscreenElement.contains(tip)));
     await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
     await page.waitForFunction(() => !document.fullscreenElement);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 }); await picker.click();
+    assert.equal(await page.locator('.pattern-rail').evaluate(rail => rail.getAnimations({ subtree: true }).length), 0, 'Reduced motion keeps picker and trigger static');
     const menu = await page.locator('.pattern-options').boundingBox();
     assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y >= 0 && menu.y + menu.height <= 844);
     await page.keyboard.press('Escape'); assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       const pad = {
         index: 0, id: 'Test pad', connected: false, mapping: 'standard', axes: [0, 0, 0, 0],
