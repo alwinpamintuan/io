@@ -15,7 +15,7 @@ export function installTooltips(): () => void {
     active = null;
   };
   const show = (element: HTMLElement, instant = false, pointer = false) => {
-    hide(); if (!element.isConnected || element.hidden) return;
+    hide(); if (!element.isConnected || element.hidden || element.matches('.choice-trigger[aria-expanded=true]')) return;
     active = element; tip.dataset.instant = String(instant); lastShown = performance.now();
     const dock = element.closest('nav');
     const caption = pointer && dock ? element.querySelector('span')?.textContent : null;

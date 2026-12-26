@@ -32,7 +32,7 @@ I/O is a static, client-side peripheral tester. The workstation is the interface
 - Use one gamepad snapshot for the face, shoulders and sticks. Preview labels before connection. Apply the browser's standard mapping independently of the label choice. Show indexed diagnostics for unknown layouts.
 - Align the shoulder silhouette to the player's hands. Separate digital presses from trigger travel and stick clicks from movement. Preserve both axis values on diagonals. Reference rings do not establish dead zones.
 - Keep the monitor dark outside display patterns. Preserve pattern aspect ratio and fullscreen controls.
-- Keep both speakers in frame. Anchor channel labels and playback waves to the woofers. Use short, conservative tones with a Stop control.
+- Keep both speakers in frame. Anchor channel labels and playback waves to the woofers. Use short, conservative sounds with a Stop control and independent test volume. Load stereo scenes on demand and preserve their spatial mix for full playback. Route the same mono excerpt to each side for comparisons and drive feedback from the audio clock.
 - Fit webcam video beside the device on wide screens and below it on narrow screens. Preserve its aspect ratio and offer explicit mirroring.
 
 ## Performance, privacy and verification

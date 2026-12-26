@@ -10,9 +10,12 @@ import type { MonitorMode } from './MonitorAdapter';
 import { CameraAdapter } from './CameraAdapter';
 import { GamepadAdapter } from './GamepadAdapter';
 import { AudioAdapter } from './AudioAdapter';
+import { SCENES, TONES, type TestSound } from './speakerSounds';
+import type { Playback } from './AudioAdapter';
 import { MicrophoneAdapter } from './MicrophoneAdapter';
 import type { MediaInputs } from './MediaInputs';
 import { designChoice, syncChoices } from '../overlay/controls';
+import { icon } from '../overlay/icons';
 import { LEGEND_STYLES } from '../scene/devices/controllerLegends';
 import type { LegendStyle } from '../scene/devices/controllerLegends';
 import { ERROR_TEXT } from './MediaCapture';
@@ -56,9 +59,10 @@ export class DeviceInputManager {
   private presented: DeviceId | null = null;
   private lastMetrics = 0;
   private guideKeys = false;
-  private toneFrequency = 440;
-  playChannel(channel: 'left' | 'right' | 'both'): void {
-    if (this.active === 'audio') void this.audio.tone(channel, this.toneFrequency);
+  private sound: TestSound = SCENES[0];
+  private audioStop: HTMLButtonElement | null = null;
+  playChannel(channel: Playback): void {
+    if (this.active === 'audio') void this.audio.play(channel, this.sound);
   }
   private pointerPending = false;
   private lastButtons = 0;
@@ -105,6 +109,12 @@ export class DeviceInputManager {
         }
       }),
       this.audio.subscribe((value) => {
+        if (this.audioStop) {
+          this.audioStop.disabled = !value.loading && !value.output;
+          overlay.controls.querySelectorAll<HTMLButtonElement>('[data-channel]').forEach((button) => {
+            button.classList.toggle('playing', value.output && button.dataset.channel === value.channel);
+          });
+        }
         if (!value.output) scene.audio(value, performance.now());
       }),
       this.microphone.subscribe((value) => scene.microphone(value)),
@@ -226,14 +236,49 @@ export class DeviceInputManager {
       );
       this.hapticButton.hidden = true;
     } else if (next === 'audio') {
-      const frequency = this.select('Tone frequency', ['220', '440', '880']);
-      frequency.value = String(this.toneFrequency);
-      frequency.addEventListener('change', () => {
-        this.toneFrequency = Number(frequency.value);
+      const sounds = [...SCENES, ...TONES];
+      const sound = this.select('Test sound', [
+        { label: 'Headphone scenes', options: SCENES.map(item => item.name) },
+        { label: 'Reference tones', options: TONES.map(item => item.name) },
+      ]);
+      sound.value = this.sound.name;
+      const play = this.overlay.button('Play 3D', () => this.playChannel('scene'), 'Play 3D scene with headphones');
+      play.dataset.channel = 'scene';
+      play.hidden = 'frequency' in this.sound;
+      sound.addEventListener('change', () => {
+        this.audio.stopOutput();
+        this.sound = sounds[sound.selectedIndex]!;
+        play.hidden = 'frequency' in this.sound;
       });
-      for (const channel of ['left', 'right', 'both'] as const)
-        this.overlay.button(channel, () => this.playChannel(channel), `Play one-second ${channel} channel tone`);
-      this.overlay.button('Stop tone', () => this.audio.stopOutput());
+      for (const channel of ['left', 'right', 'both', 'pan'] as const) {
+        const name = channel === 'pan' ? 'Pan from left to right and back'
+          : channel === 'both' ? 'Play both channels' : `Play ${channel} channel`;
+        this.overlay.button(channel, () => this.playChannel(channel), name).dataset.channel = channel;
+      }
+      this.audioStop = this.overlay.button('Stop', () => this.audio.stopOutput(), 'Stop playback');
+      this.audioStop.disabled = true;
+      const volume = document.createElement('label');
+      volume.className = 'speaker-volume';
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.ariaLabel = 'Test volume';
+      slider.value = String(this.audio.volume);
+      const percent = document.createElement('span');
+      const updateVolume = () => {
+        this.audio.setVolume(slider.valueAsNumber);
+        percent.textContent = this.audio.volume + '%';
+        slider.ariaValueText = percent.textContent;
+      };
+      updateVolume();
+      slider.addEventListener('input', updateVolume);
+      volume.append(icon('volume-2'), slider, percent);
+      this.overlay.controls.append(volume);
+      const loop = this.overlay.button('Loop', () => {
+        this.audio.looping = !this.audio.looping;
+        loop.ariaPressed = String(this.audio.looping);
+      }, 'Loop playback');
+      loop.classList.add('speaker-loop');
+      loop.ariaPressed = String(this.audio.looping);
     } else if (next === 'microphone') {
       this.mediaSelect = this.mediaInput((id) => {
         void this.microphone.select(id);
@@ -273,14 +318,17 @@ export class DeviceInputManager {
     select.value = inputs.selected;
     select.hidden = inputs.exposure !== 'exposed' || inputs.inputs.length < 2;
   }
-  private select(label: string, values: readonly string[]): HTMLSelectElement {
+  private select(label: string, values: readonly (string | { label: string; options: string[] })[]): HTMLSelectElement {
     const select = document.createElement('select');
     select.ariaLabel = label;
     values.forEach((value) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = value;
-      select.append(option);
+      if (typeof value === 'string') select.append(new Option(value, value));
+      else {
+        const group = document.createElement('optgroup');
+        group.label = value.label;
+        for (const item of value.options) group.append(new Option(item, item));
+        select.append(group);
+      }
     });
     this.overlay.controls.append(select);
     designChoice(select);
@@ -294,7 +342,7 @@ export class DeviceInputManager {
     if (this.active) this[this.active].exit();
     if (this.active === 'monitor') this.scene.resetMonitor();
     // Input-derived graphics are transient and disappear before camera departure.
-    this.scene.audio({ output: false, channel: 'both', outputLevel: 0, error: null }, 0);
+    this.scene.audio(this.audio.snapshot(), 0);
     this.scene.microphone({ state: 'idle', amplitude: 0, waveform: new Float32Array(), settings: null });
     this.mediaSelect = null;
     this.legendSelect = null;
@@ -302,6 +350,7 @@ export class DeviceInputManager {
     this.hapticButton = null;
     this.cameraStart = null;
     this.microphoneStart = null;
+    this.audioStop = null;
     this.fullscreenError = null;
     this.active = null;
   }
@@ -365,7 +414,9 @@ export class DeviceInputManager {
       } else if (this.active === 'camera') this.overlay.announce(`Camera ${this.camera.snapshot().state}.`);
       else if (this.active === 'audio') {
         const value = this.audio.snapshot();
-        this.overlay.announce(value.output ? `${value.channel} channel playback initiated.` : 'Output stopped.');
+        this.overlay.announce(value.cue || (value.output
+          ? `${this.sound.name}. ${value.channel === 'pan' ? 'Panning left to right and back' : value.channel + ' playback'}.`
+          : value.loading ? 'Loading sound.' : 'Output stopped.'));
       } else if (this.active === 'microphone') this.overlay.announce(`Microphone ${this.microphone.snapshot().state}.`);
     }
   }
@@ -481,17 +532,19 @@ stick offset ${Math.hypot(value.axes[0]!, value.axes[1]!).toFixed(3)} / ${Math.h
       );
     } else if (this.active === 'audio') {
       const value = this.audio.snapshot();
-      output.textContent = value.output
-        ? `${value.channel === 'both' ? 'LR' : value.channel === 'left' ? 'L' : 'R'} · Playback initiated`
-        : 'speakerChannel' in this.scene
-          ? 'Tap a speaker or channel'
-          : DEVICES.audio.prompt;
-      this.overlay.setMessage(
-        value.error
-          ? ERROR_TEXT[value.error]
-          : 'One-second tones at a conservative level. Inspect audibility and channels by listening.',
-        !!value.error,
-      );
+      const label = {
+        left: 'Left · Playing', right: 'Right · Playing', both: 'Both · Playing',
+        pan: value.returning ? 'Right → Left' : 'Left → Right', scene: value.cue || 'Playing scene',
+      };
+      output.textContent = value.loading ? 'Loading sound…'
+        : value.output ? label[value.channel]
+        : 'speakerChannel' in this.scene ? 'Tap a speaker' : DEVICES.audio.prompt;
+      const hint = this.audio.volume === 0 ? 'Muted. Raise the test volume to hear playback.'
+        : value.output && value.channel === 'pan' && 'speakerChannel' in this.scene ? 'The louder side lights up in blue.'
+        : value.output && value.channel !== 'scene' && 'url' in this.sound ? 'Each side plays the same 3-second clip.'
+        : 'hint' in this.sound ? this.sound.hint : 'Listen for a steady tone at the same pitch on each side.';
+      this.overlay.setMessage(value.error === 'clip' ? 'Sound unavailable. Try again or choose a tone.'
+        : value.error ? ERROR_TEXT[value.error] : hint, true);
     } else if (this.active === 'microphone') {
       const value = this.microphone.snapshot();
       this.updateMediaInputs(this.microphone.inputs);

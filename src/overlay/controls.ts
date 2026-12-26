@@ -4,9 +4,9 @@ import { icon, explain } from './icons';
 
 const ICONS: Record<string, string> = {
   'Next key': 'keyboard', Reset: 'rotate-ccw', Mirror: 'flip-horizontal', 'Start camera': 'camera', 'Start microphone': 'mic',
-  Stop: 'square', 'Stop tone': 'square', Haptics: 'waves', left: 'headphones', right: 'headphones', both: 'volume-2',
+  Stop: 'square', pan: 'waves', 'Play 3D': 'play', Haptics: 'waves', left: 'arrow-left', right: 'arrow-right', both: 'volume-2',
   Fullscreen: 'maximize', 'Exit fullscreen': 'minimize', 'Previous pattern': 'arrow-left', 'Next pattern': 'arrow-right',
-  'Pause motion': 'pause', 'Resume motion': 'play',
+  'Pause motion': 'pause', 'Resume motion': 'play', Loop: 'rotate-ccw',
 };
 const PATTERN_SAMPLES: Record<string, string> = {
   white: '#fff', black: '#000', red: '#f00', green: '#0f0', blue: '#00f', gray: '#808080',
@@ -63,7 +63,7 @@ export function designButton(button: HTMLButtonElement, label: string, name = la
     button.classList.toggle('secondary-action', label === 'Reset');
     button.append(label.startsWith('Start') ? 'Start' : label);
   }
-  if (['left','right','both'].includes(label)) {
+  if (['left','right','both','pan','Play 3D','Loop'].includes(label)) {
     button.classList.add('labeled-channel');
     button.append(label[0]!.toUpperCase() + label.slice(1));
   }
@@ -117,16 +117,17 @@ export function syncChoices(parent: HTMLElement): void {
     if (choice.displayed === displayed) return;
     choice.displayed = displayed;
     const direction = { right: 'arrow-right', left: 'arrow-left', up: 'arrow-left', down: 'arrow-right' }[value];
-    const name = patterns ? PATTERN_ICONS[select.value] ?? 'monitor' : label === 'Tone frequency' ? 'audio-lines' : label.startsWith('Motion speed') ? 'gauge' : label === 'Motion direction' ? direction ?? 'arrow-right' : label === 'Connected controller' ? 'gamepad-2' : 'settings-2';
+    const name = patterns ? PATTERN_ICONS[select.value] ?? 'monitor' : label === 'Test sound' ? 'headphones' : label.startsWith('Motion speed') ? 'gauge' : label === 'Motion direction' ? direction ?? 'arrow-right' : label === 'Connected controller' ? 'gamepad-2' : 'settings-2';
     const symbol = icon(name); if (label === 'Motion direction' && (value === 'up' || value === 'down')) symbol.style.transform = 'rotate(90deg)';
     const chevron = trigger.lastElementChild ?? icon('chevron-down');
     trigger.replaceChildren(symbol);
-    if (label === 'Tone frequency' || label.startsWith('Motion speed')) { const number = document.createElement('span'); number.textContent = label === 'Tone frequency' ? `${value} Hz` : value; trigger.append(number); }
+    if (label === 'Test sound' || label.startsWith('Motion speed')) { const caption = document.createElement('span'); caption.textContent = value; trigger.append(caption); }
     if (label === 'Controller legend style') trigger.append(value);
     trigger.append(chevron);
     explain(trigger, `${label}: ${value === '—' ? 'No device detected' : value}`);
     if (signature !== choice.signature) {
       choice.signature = signature; list.replaceChildren();
+      const groups = new Map<HTMLOptGroupElement, HTMLDivElement>();
       [...select.options].forEach(option => {
         const button = document.createElement('button'); button.type = 'button'; button.dataset.value = option.value;
         button.ariaLabel = patterns ? `${option.value} pattern` : option.textContent;
@@ -138,7 +139,22 @@ export function syncChoices(parent: HTMLElement): void {
         }
         if (patterns) { button.append(icon(PATTERN_ICONS[option.value] ?? 'monitor')); const label = document.createElement('span'); label.textContent = option.value.replaceAll('-', ' '); button.append(label); }
         else { button.textContent = option.textContent; button.setAttribute('role', 'option'); }
-        list.append(button);
+        const parent = option.parentElement;
+        if (parent instanceof HTMLOptGroupElement) {
+          let group = groups.get(parent);
+          if (!group) {
+            group = document.createElement('div');
+            group.setAttribute('role', 'group');
+            group.ariaLabel = parent.label;
+            const title = document.createElement('span');
+            title.textContent = parent.label;
+            title.ariaHidden = 'true';
+            group.append(title);
+            groups.set(parent, group);
+            list.append(group);
+          }
+          group.append(button);
+        } else list.append(button);
       });
     }
     list.querySelectorAll<HTMLButtonElement>('button').forEach(button => {

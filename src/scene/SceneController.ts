@@ -415,9 +415,18 @@ export class SceneController {
   }
 
   audio(snapshot: AudioSnapshot, nowMs: number): void {
+    const moving = snapshot.channel === 'pan' || snapshot.channel === 'scene';
+    const audible = snapshot.output && snapshot.outputLevel > 0;
     for (const speaker of this.speakers) {
-      const playing = snapshot.output && (snapshot.channel === speaker.side || snapshot.channel === 'both');
-      speaker.update(playing, nowMs, this.reducedMotion, this.cameraRig.camera.position, snapshot.outputLevel);
+      const playing = audible && (moving || snapshot.channel === speaker.side || snapshot.channel === 'both');
+      // Equal-power weights for Pan, and a lateral balance cue for stereo scenes.
+      const angle = (snapshot.pan + 1) * Math.PI / 4;
+      const weight = moving ? (speaker.side === 'left' ? Math.cos(angle) : Math.sin(angle)) : 1;
+      // Keep the rim proportional to the signal. Crossfade the original waves
+      // and channel highlights over a narrower band so the louder side is clear.
+      const balance = speaker.side === 'left' ? -snapshot.pan : snapshot.pan;
+      const emphasis = snapshot.channel === 'pan' ? MathUtils.smoothstep(balance, -.24, -.04) : null;
+      speaker.update(playing, nowMs, this.reducedMotion, this.cameraRig.camera.position, snapshot.outputLevel * weight, emphasis);
     }
     this.invalidate();
   }

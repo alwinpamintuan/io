@@ -141,7 +141,7 @@ describe('scene navigation integration', () => {
     dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
     const left = scene.workstation.drivers[0]!.getObjectsByProperty('name', 'SoundWave');
     const right = scene.workstation.drivers[1]!.getObjectsByProperty('name', 'SoundWave');
-    const tone = { output: true, outputLevel: 1, channel: 'left', error: null } as const;
+    const tone = { output: true, outputLevel: 1, channel: 'left', pan: -1, loading: false, error: null } as const;
     scene.audio(tone, 100);
     const wave = left[0]!;
     const distance = () => wave.getWorldPosition(new Vector3()).distanceTo(scene.cameraRig.camera.position);
@@ -168,10 +168,50 @@ describe('scene navigation integration', () => {
     scene.dispose();
   });
 
+  it('weights the speaker rings by stereo position during a pan', () => {
+    const { scene, dispatch } = fixture();
+    dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
+    const rings = scene.workstation.drivers.map(driver => driver.getObjectByName('PlaybackRing') as Mesh);
+    for (const [pan, left, right] of [[-1, 1, 0], [0, Math.SQRT1_2, Math.SQRT1_2], [1, 0, 1]] as const) {
+      scene.audio({ output: true, outputLevel: 1, channel: 'pan', pan, loading: false, error: null }, 100);
+      const levels = rings.map(ring => Array.isArray(ring.material) ? 0 : ring.material.opacity);
+      expect(levels[0]).toBeCloseTo(left);
+      expect(levels[1]).toBeCloseTo(right);
+    }
+    scene.dispose();
+  });
+
+  it('anchors Pan waves and channel highlights to the louder woofer on both passes', () => {
+    const { scene, dispatch } = fixture();
+    dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
+    const drivers = scene.workstation.drivers;
+    const highlights = () => drivers.map(d => d.getObjectByName('ChannelHighlight')!.visible);
+    const waves = () => drivers.map(d => d.getObjectsByProperty('name', 'SoundWave').some(w => w.visible));
+    const sample = { output: true, outputLevel: 1, channel: 'pan', pan: 0, loading: false, error: null } as const;
+    for (const returning of [false, true]) {
+      for (const position of [-1, -.4, 0, .4, 1]) {
+        const pan = returning ? -position : position;
+        scene.audio({ ...sample, pan, returning }, 100);
+        expect(highlights()).toEqual([pan <= 0, pan >= 0]);
+        expect(waves()).toEqual(highlights());
+      }
+    }
+    scene.audio({ ...sample, output: false }, 130);
+    expect(highlights()).toEqual([false, false]);
+    expect(waves()).toEqual([false, false]);
+    scene.audio({ ...sample, outputLevel: 0 }, 150);
+    expect(highlights()).toEqual([false, false]);
+    scene.setReducedMotion(true, dispatch);
+    scene.audio({ ...sample, pan: .7 }, 170);
+    expect(highlights()).toEqual([false, true]);
+    expect(waves()).toEqual([false, true]);
+    scene.dispose();
+  });
+
   it('keeps both channels and their static reduced-motion waves in frame', () => {
     const { scene, dispatch } = fixture(true);
     dispatch({ type: 'navigate', device: 'audio' }); scene.update(.7);
-    const tone = { output: true, outputLevel: 1, channel: 'both', error: null } as const;
+    const tone = { output: true, outputLevel: 1, channel: 'both', pan: 0, loading: false, error: null } as const;
     for (const [width, height] of [[1440, 900], [1200, 800], [390, 844], [844, 390]] as const) {
       const inset = height < 500 ? 150 : 190;
       scene.resize(width, height, 1, inset);

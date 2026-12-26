@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaCapture } from './MediaCapture';
 import { AudioAdapter } from './AudioAdapter';
+import { sceneBalance, SCENES, TONES } from './speakerSounds';
 import { MicrophoneAdapter } from './MicrophoneAdapter';
 import { normalizeGamepad } from './GamepadAdapter';
 
@@ -38,9 +39,44 @@ describe('media lifecycle', () => {
     vi.stubGlobal('AudioContext', function () { return context; });
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
     const audio = new AudioAdapter(); audio.enter(); const mic = new MicrophoneAdapter(); mic.enter();
-    const tone = audio.tone('left', 440); const microphone = mic.start();
+    const tone = audio.play('left', TONES[1]!); const microphone = mic.start();
     audio.stopOutput(); mic.stop(); resume.resolve(); await Promise.all([tone, microphone]);
     expect(createOscillator).not.toHaveBeenCalled(); expect(getUserMedia).not.toHaveBeenCalled(); audio.exit(); mic.exit();
+  });
+  it.each(['stop', 'exit', 'replace'])('ignores a late sound decode after %s', async (action) => {
+    const decode = deferred<AudioBuffer>();
+    const context = {
+      resume: async () => {}, close: async () => {},
+      decodeAudioData: vi.fn(() => decode.promise), createBufferSource: vi.fn(),
+    };
+    const AudioContext = function () { return context; };
+    vi.stubGlobal('window', { AudioContext });
+    vi.stubGlobal('AudioContext', AudioContext);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('wav')).mockResolvedValueOnce(new Response(null, { status: 404 })));
+    const audio = new AudioAdapter();
+    audio.enter();
+    const pending = audio.play('scene', SCENES[0]);
+    await vi.waitFor(() => expect(context.decodeAudioData).toHaveBeenCalledOnce());
+    expect(audio.snapshot().loading).toBe(true);
+    if (action === 'exit') audio.exit();
+    else if (action === 'stop') audio.stopOutput();
+    else await audio.play('right', SCENES[1]);
+    decode.resolve({ duration: 3 } as AudioBuffer);
+    await pending;
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+    expect(audio.snapshot()).toMatchObject({ output: false, loading: false, error: action === 'replace' ? 'clip' : null });
+    audio.exit();
+  });
+  it('tracks the audible side of a stereo scene and handles silent frames', () => {
+    const channels = [new Float32Array(3000), new Float32Array(3000)];
+    channels[0]!.fill(-.5, 0, 1000);
+    channels[1]!.fill(.5, 1000, 2000);
+    const buffer = {
+      sampleRate: 1000, getChannelData: (i: number) => channels[i],
+    } as AudioBuffer;
+    expect(sceneBalance(buffer, 0)).toBe(-1);
+    expect(sceneBalance(buffer, 1.5)).toBe(1);
+    expect(sceneBalance(buffer, 2.9)).toBe(0);
   });
   it('keeps generic gamepad indexes and raw small offsets without a hidden deadzone', () => {
     const pad = normalizeGamepad({ id: 'Generic', index: 2, mapping: '', axes: [0.001, -0.003], buttons: [{ value: 0.42, pressed: false }], timestamp: 1 } as unknown as Gamepad);

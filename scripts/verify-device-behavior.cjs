@@ -100,21 +100,82 @@ const { startStaticServer, launchBrowser } = require('./static-browser.cjs');
     await page.evaluate(() => (deviceFixture.pad = null));
     await text(metrics, 'Previously exposed controller disconnected', true);
 
+    const clips = [];
+    page.on('request', request => { if (/\.(wav|mp3)$/.test(request.url())) clips.push(request.url()); });
     await route('audio');
-    await text(metrics, 'Tap a speaker or channel', true);
+    await text(metrics, 'Tap a speaker', true);
     const idleAudio = await metrics.textContent();
-    for (const [channel, label] of [
-      ['left', 'L'],
-      ['right', 'R'],
-      ['both', 'LR'],
+    const sound = page.getByRole('combobox', { name: 'Test sound' });
+    const selectSound = async (name) => {
+      await sound.click();
+      await page.getByRole('option', { name, exact: true }).click();
+      await text(sound.locator('span'), name, true);
+    };
+    const stopAudio = page.getByRole('button', { name: 'Stop playback' });
+    const playScene = page.getByRole('button', { name: 'Play 3D scene with headphones' });
+    const loop = page.getByRole('button', { name: 'Loop playback' });
+    assert.equal(await loop.getAttribute('aria-pressed'), 'false');
+    await text(sound.locator('span'), 'Clockwork Bird', true);
+    await enabled(stopAudio, false);
+    assert.equal(clips.length, 0, 'No sample loads before playback');
+    for (const [sample, button, label] of [
+      ['Clockwork Bird', 'Play left channel', 'Left'],
+      ['Midnight Train', 'Play right channel', 'Right'],
+      ['Submarine', 'Play both channels', 'Both'],
     ]) {
-      await page.getByRole('button', { name: `Play one-second ${channel} channel tone`, exact: true }).click();
-      await text(metrics, `${label} · Playback initiated`, true);
-      await page.getByRole('button', { name: 'Stop tone', exact: true }).click();
+      await selectSound(sample);
+      await enabled(stopAudio, false);
+      await page.getByRole('button', { name: button, exact: true }).click();
+      await text(metrics, `${label} · Playing`, true);
+      await stopAudio.click();
       await text(metrics, idleAudio, true);
     }
-    await page.getByRole('button', { name: 'Play one-second both channel tone', exact: true }).click();
-    await text(metrics, 'Playback initiated');
+    await selectSound('Clockwork Bird');
+    await loop.press('Space');
+    assert.equal(await loop.getAttribute('aria-pressed'), 'true');
+    await enabled(stopAudio, false);
+    await page.getByRole('button', { name: 'Pan from left to right and back' }).click();
+    await text(metrics, 'Left → Right', true);
+    await text(metrics, 'Right → Left', true);
+    await stopAudio.focus();
+    await text(metrics, 'Left → Right', true);
+    assert.ok(await stopAudio.evaluate(button => button === document.activeElement), 'Loop preserves keyboard focus');
+    await stopAudio.click();
+    await text(metrics, idleAudio, true);
+    assert.equal(new Set(clips).size, 3, 'Three distinct samples');
+    for (const [name, cue] of [
+      ['Midnight Train', 'Whistle · Left'], ['Whispering Librarian', 'Whisper · Left'],
+      ['Submarine', 'Sonar · Left'], ['Tiny Orchestra', 'Strings · Right'], ['FPS Arena', 'Rear left · Steps'],
+    ]) {
+      await selectSound(name);
+      await enabled(stopAudio, false);
+      await playScene.click();
+      await text(metrics, cue, true);
+    }
+    await selectSound('Clockwork Bird');
+    await enabled(stopAudio, false);
+    const volume = page.getByRole('slider', { name: 'Test volume' });
+    assert.equal(await volume.inputValue(), '50');
+    await playScene.click();
+    await text(metrics, 'Wind-up · Left', true);
+    assert.equal(new Set(clips).size, 6, 'Six distinct scenes');
+    await volume.press('Home');
+    await text(page.locator('.instrument'), 'Muted');
+    await enabled(stopAudio, true);
+    await volume.press('ArrowRight');
+    assert.equal(await volume.getAttribute('aria-valuetext'), '1%');
+    await stopAudio.click();
+    await volume.press('End');
+    assert.equal(await volume.inputValue(), '100');
+    await text(metrics, idleAudio, true);
+    await selectSound('440 Hz');
+    assert.equal(await playScene.isVisible(), false, 'Tones use channel controls only');
+    await page.getByRole('button', { name: 'Play both channels' }).click();
+    await text(metrics, 'Both · Playing', true);
+    await page.waitForTimeout(1250);
+    await text(metrics, 'Both · Playing', true);
+    await loop.click();
+    assert.equal(await loop.getAttribute('aria-pressed'), 'false');
     await text(metrics, idleAudio, true);
 
     await route('camera');
@@ -160,6 +221,11 @@ const { startStaticServer, launchBrowser } = require('./static-browser.cjs');
     await page.locator('#scene').focus();
     await page.keyboard.press('s');
     await text(metrics, 'KeyS');
+    await page.getByRole('button', { name: 'Test audio', exact: true }).click();
+    await page.getByRole('button', { name: 'Play left channel' }).click();
+    await text(metrics, 'Left · Playing', true);
+    await selectSound('880 Hz');
+    await enabled(stopAudio, false);
     await page.getByRole('link', { name: 'Return to workstation overview', exact: true }).click();
     assert.equal(new URL(page.url()).pathname, new URL(base).pathname.replace(/\/$/, '') + '/');
     assert.deepEqual(errors, [], 'No browser page errors');

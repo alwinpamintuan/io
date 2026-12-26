@@ -20,7 +20,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
     description: 'Check your keyboard, mouse, controller, webcam, microphone, speakers and screen in your browser. No downloads, recordings or uploads.',
     intro: 'Choose a device on the desk or in the bottom dock to start testing. Use the home button to return to the workstation. You can also open a test from the links below.',
     sections: [
-      { heading: 'What you can check', text: 'Press keys, click mouse buttons, move controller sticks, preview your camera or watch your microphone input. Play short speaker tones to check left and right channels. Use screen patterns to inspect pixels, color and motion, or the refresh-rate test to check browser frame timing.' },
+      { heading: 'What you can check', text: 'Press keys, click mouse buttons, move controller sticks, preview your camera or watch your microphone input. Play short sounds to check left and right channels. Use screen patterns to inspect pixels, color and motion, or the refresh-rate test to check browser frame timing.' },
       { heading: 'What the readings mean', text: 'I/O shows what reaches your browser. Mouse event rate and frame timing depend on browser delivery; microphone level measures digital amplitude. These readings can help you spot unexpected behavior, but cannot identify every hardware fault.' },
       { heading: 'Privacy and permissions', text: 'Results stay in memory while this page is open. There are no analytics, uploads, recordings or saved test histories. Camera and microphone access begins only when you select Start and ends on Stop, when you leave the test or when the page goes into the background. Tests require JavaScript; available features depend on your browser and devices.' },
     ],
@@ -83,12 +83,14 @@ export const SEO_PAGES: readonly SeoPage[] = [
   {
     slug: 'speaker-test', device: 'audio',
     title: 'I/O - Speaker Tester', h1: 'Speaker Tester',
-    description: 'Play short tones through the left, right or both audio channels. Check speaker and headphone output at a comfortable volume.',
-    intro: 'Set a comfortable system volume, choose a channel and tone, then play it. Opening this page does not play sound.',
+    description: 'Compare speaker channels with six immersive headphone scenes, a two-way stereo pan and three reference tones. Check movement, quiet speech, bass and musical detail.',
+    intro: 'Start at low volume. The slider adjusts only this test. Pick a headphone scene and press Play 3D to hear the full stereo mix. Opening this page and choosing a sound are silent.',
     sections: [
-      { heading: 'Checking each channel', text: 'Play a one-second tone at 220, 440 or 880 Hz through the left channel, right channel or both. Listen for the channel you selected. Stop interrupts playback. The animation shows playback state; it cannot confirm that a speaker produced sound.' },
-      { heading: 'If a channel is missing', text: 'Check system output selection, volume and mono audio settings. Bluetooth devices and system audio processing can affect routing. These tones help you check what you hear; they do not measure speaker quality, loudness, distortion or frequency response.' },
-      { heading: 'Stopping and privacy', text: 'Stop, leaving this test or moving the page into the background ends output. The microphone stays separate and is never played through the speakers. There are no recordings or uploads.' },
+      { heading: 'Track movement', text: 'Close your eyes and follow Clockwork Bird from the wind-up on your left to the landing on your right. Listen for Midnight Train crossing the platform. In FPS Arena, follow the footsteps behind you while shots pass in different directions. The sense of distance and height varies by listener and headphones.' },
+      { heading: 'Listen for detail', text: 'Catch the page number in Whispering Librarian. Listen for the three sonar pings over the low hum in Submarine, or pick out the plucked strings as the other instruments join in Tiny Orchestra.' },
+      { heading: 'Compare channels', text: 'Tap a speaker or choose Left, Right or Both to hear the same three-second mono excerpt. Pan moves the excerpt from left to right, then plays it back from right to left. The blue waves and highlighted L or R show the louder side during Pan. Both light up near the center. For a steady reference, choose a one-second tone at 220, 440 or 880 Hz.' },
+      { heading: 'If a channel is missing', text: 'Check system output selection, volume and mono audio settings. Bluetooth devices and system audio processing can affect routing. This listening test cannot measure loudness, distortion or frequency response.' },
+      { heading: 'Stopping and privacy', text: 'Loop repeats the whole test until you turn it off. The current cycle then finishes. Press Stop, leave the test or move the page into the background to end playback immediately. The microphone stays separate and is never played through the speakers. There are no recordings or uploads.' },
     ],
   },
   {

@@ -18,8 +18,12 @@
 | [Monitor](https://alwinpamintuan.github.io/io/monitor-test/) | Pick one of 16 patterns to inspect pixels, color, geometry and motion. Use the arrow keys, Enter and Escape in the picker. Controls remain available in fullscreen. The [refresh rate test](https://alwinpamintuan.github.io/io/refresh-rate-test/) estimates browser repaint cadence. |
 | [Webcam](https://alwinpamintuan.github.io/io/webcam-test/) | Select **Start camera** to preview video, toggle mirroring and inspect the track settings reported by the browser. |
 | [Controller](https://alwinpamintuan.github.io/io/controller-test/) | Connect a gamepad and press a button. Select a controller if several are available. Check buttons, sticks and triggers together. Vibration is available on supported devices. |
-| [Speakers](https://alwinpamintuan.github.io/io/speaker-test/) | Select a speaker or use **Left**, **Right** or **Both** for a one-second tone at 220, 440 or 880 Hz. Blue rings show which channel is playing. Listen to confirm the output. |
+| [Speakers](https://alwinpamintuan.github.io/io/speaker-test/) | Start at low volume. Pick a headphone scene and press **Play 3D** for the full stereo mix. Tap a speaker or use **Left**, **Right**, **Both** or **Pan** to compare the same three-second sample. The menu also has one-second reference tones. The slider adjusts only test volume. **Loop** repeats the selected test, including both directions of **Pan**. Turn Loop off to finish the current cycle or press **Stop** to end playback immediately. |
 | [Microphone](https://alwinpamintuan.github.io/io/microphone-test/) | Select **Start microphone** to see the waveform and digital RMS level. The meter measures signal amplitude. Microphone input never plays through the speakers. |
+
+### Listening with headphones
+
+Follow the **Clockwork Bird** around your head, listen for the **Midnight Train** passing from left to right, or track the runner through the shots in **FPS Arena**. Try **Whispering Librarian** for quiet speech and paper sounds, **Submarine** for sonar echoes over a low hum and **Tiny Orchestra** for the separate instruments. Spatial cues vary by listener and headphones.
 
 ### Reading the controller
 

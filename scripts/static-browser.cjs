@@ -11,7 +11,7 @@ async function startStaticServer() {
       let file = path.resolve(root, '.' + pathname);
       if (file !== root && !file.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
       if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-      const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.xml': 'application/xml', '.png': 'image/png' };
+      const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.xml': 'application/xml', '.png': 'image/png', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
       response.setHeader('Content-Type', types[path.extname(file)] || 'text/plain');
       response.end(fs.readFileSync(file));
     } catch { response.writeHead(404).end('Not found'); }
