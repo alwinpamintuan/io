@@ -58,6 +58,25 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await page.getByRole('button', { name: 'Reset mouse test' }).click();
     assert.equal(await left.getAttribute('data-state'), 'untested');
     await dock.getByRole('button', { name: 'Test keyboard', exact: true }).click(); await ready(page, 'keyboard');
+    // Revisit Mouse with both Back and Forward available in Chromium's history.
+    await page.goBack(); await ready(page, 'mouse');
+    const cdp = await page.context().newCDPSession(page);
+    const sideClick = async (button, x, y) => {
+      await page.mouse.move(x, y);
+      const event = { button, x, y, clickCount: 1 };
+      await cdp.send('Input.dispatchMouseEvent', { ...event, type: 'mousePressed', buttons: button === 'back' ? 8 : 16 });
+      await cdp.send('Input.dispatchMouseEvent', { ...event, type: 'mouseReleased', buttons: 0 });
+    };
+    for (const label of ['Back', 'Forward']) {
+      await sideClick(label.toLowerCase(), 600, 350);
+      await page.locator('.button-states').getByText(label + ' 1', { exact: true }).waitFor();
+      assert.ok(page.url().endsWith('/mouse-test/'));
+    }
+    const { x, y, width, height } = await home.boundingBox();
+    await sideClick('back', x + width / 2, y + height / 2); await ready(page, 'keyboard');
+    await sideClick('forward', x + width / 2, y + height / 2); await ready(page, 'mouse');
+    await cdp.detach();
+    await page.goForward(); await ready(page, 'keyboard');
     await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('1 detected'));
     const reset = page.getByRole('button', { name: 'Reset keyboard test', exact: true });
     await reset.hover(); await page.getByRole('tooltip').waitFor({ state: 'visible' });

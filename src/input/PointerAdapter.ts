@@ -67,6 +67,7 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
   readonly timing = new TimingWindow();
   private active = false;
   private buttons = 0;
+  private navigationButtons = 0;
   private extra = new Map<number, boolean>();
   private presses: number[] = [];
   private observed = initialDiagnostics;
@@ -84,6 +85,7 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     this.surface.addEventListener('pointermove', this.move);
     this.surface.addEventListener('pointerdown', this.down);
     this.browser.addEventListener('pointerup', this.up);
+    this.browser.addEventListener('pointermove', this.releaseOutside);
     this.surface.addEventListener('wheel', this.scroll, { passive: false });
     this.surface.addEventListener('contextmenu', this.context);
     this.surface.addEventListener('auxclick', this.auxiliary);
@@ -100,6 +102,7 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     this.surface.removeEventListener('pointermove', this.move);
     this.surface.removeEventListener('pointerdown', this.down);
     this.browser.removeEventListener('pointerup', this.up);
+    this.browser.removeEventListener('pointermove', this.releaseOutside);
     this.surface.removeEventListener('wheel', this.scroll);
     this.surface.removeEventListener('contextmenu', this.context);
     this.surface.removeEventListener('pointercancel', this.clear);
@@ -178,6 +181,7 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     this.cancelActive();
     this.releaseCapture();
     this.buttons = 0;
+    this.navigationButtons = 0;
     this.extra.forEach((_, i) => this.extra.set(i, false));
     this.presses = [];
     this.trail = [];
@@ -189,10 +193,18 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     if (event.target !== this.surface && (this.buttons || this.dragPointer)) this.clear(event);
   };
 
+  private releaseOutside = (event: PointerEvent): void => {
+    // Releasing a side button while another is held emits pointermove, even over controls.
+    if (this.navigationButtons && event.target !== this.surface && (this.navigationButtons & ~event.buttons)) {
+      this.up(event);
+    }
+  };
+
   private enterSurface = (event: PointerEvent): void => {
     // Buttons can change outside the surface. Show the current chord without counting it.
     if (event.pointerType !== 'mouse' || this.buttons === event.buttons) return;
     this.buttons = event.buttons;
+    this.navigationButtons &= event.buttons;
     this.publish();
   };
 
@@ -248,7 +260,7 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     if (event.pointerType !== 'mouse') return;
     this.transitions(event);
     if (event.button >= 5) this.extra.set(event.button, true);
-    if (event.button === 1 || event.button >= 3) event.preventDefault();
+    this.auxiliary(event);
     this.publish();
   };
 
@@ -256,7 +268,14 @@ export class PointerAdapter extends ObservableAdapter<PointerSnapshot> {
     // Moving onto the surface with a button already held is not a press here.
     // A second button pressed during a chord is delivered via pointermove.
     const enteringHeld = event.type === 'pointermove' && !this.buttons && event.button === -1;
-    const newlyPressed = enteringHeld ? 0 : event.buttons & ~this.buttons;
+    const newlyPressed = enteringHeld || event.target !== this.surface ? 0 : event.buttons & ~this.buttons;
+    // Browsers can navigate on release. Only claim Back/Forward presses made here.
+    if (event.button === 3 || event.button === 4) {
+      const bit = 1 << event.button;
+      if (this.navigationButtons & bit & ~event.buttons) event.preventDefault();
+      if (newlyPressed & bit) this.navigationButtons |= bit;
+    }
+    this.navigationButtons &= event.buttons;
     this.buttons = event.buttons;
     if (this.dragPointer && !(this.buttons & 1)) this.endDrag('interrupted');
     if (!newlyPressed) return;

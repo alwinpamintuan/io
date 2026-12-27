@@ -13,7 +13,8 @@ function setup() {
   const adapter = new PointerAdapter(surface as unknown as HTMLElement, browser as unknown as Window);
   adapter.enter();
 
-  function pointer(type: string, buttons: number, overrides: Partial<PointerEvent> = {}) {
+  function pointer(type: string, buttons: number, overrides: Partial<PointerEvent> = {},
+    target: EventTarget = type === 'pointerup' ? browser : surface) {
     const { timeStamp, ...properties } = overrides;
     const event = Object.assign(new Event(type, { cancelable: true }), {
       pointerType: 'mouse',
@@ -25,7 +26,7 @@ function setup() {
       ...properties,
     });
     if (timeStamp !== undefined) Object.defineProperty(event, 'timeStamp', { value: timeStamp });
-    (type === 'pointerup' ? browser : surface).dispatchEvent(event);
+    target.dispatchEvent(event);
     return event;
   }
 
@@ -57,6 +58,36 @@ it('observes extra indexes and wheel units, bounds trails and clears cancellatio
   adapter.exit();
   pointer('pointerdown', 1);
   expect(adapter.snapshot().buttons).toBe(0);
+});
+
+it.each([3, 4])('blocks history on release only for mouse button %i pressed on the surface', button => {
+  const { adapter, pointer } = setup();
+  const mask = 1 << button;
+  pointer('pointerenter', mask, { button: -1 });
+  expect(pointer('pointerup', 0, { button }).defaultPrevented).toBe(false);
+
+  expect(pointer('pointerdown', mask, { button }).defaultPrevented).toBe(true);
+  pointer('pointerleave', mask, { button: -1 });
+  expect(pointer('pointerup', 0, { button }).defaultPrevented).toBe(true);
+  expect(adapter.diagnostics().counts[button]).toBe(1);
+  expect(adapter.snapshot().buttons).toBe(0);
+  expect(pointer('pointerup', 0, { button }).defaultPrevented).toBe(false);
+
+  pointer('pointerdown', mask, { button });
+  pointer('pointercancel', 0);
+  expect(pointer('pointerup', 0, { button }).defaultPrevented).toBe(false);
+});
+
+it('protects chorded side button releases without swallowing the left release', () => {
+  const { adapter, browser, pointer } = setup();
+  pointer('pointerdown', 1);
+  pointer('pointermove', 9, { button: 3 });
+  pointer('pointermove', 25, { button: 4 });
+  expect(pointer('pointermove', 17, { button: 3 }).defaultPrevented).toBe(true);
+  pointer('pointerleave', 17, { button: -1 });
+  expect(pointer('pointermove', 1, { button: 4 }, browser).defaultPrevented).toBe(true);
+  expect(pointer('pointerup', 0).defaultPrevented).toBe(false);
+  expect(adapter.diagnostics().counts).toEqual([1, 0, 0, 1, 1]);
 });
 
 it('counts only new presses in a chord, in buttons bit order, with independent intervals', () => {
