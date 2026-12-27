@@ -12,8 +12,18 @@ async function verifyGuidedReview(page) {
   const button = name => page.getByRole('button', { name, exact: true });
   const summary = page.getByRole('dialog', { name: 'Check summary' });
   const row = name => summary.getByRole('listitem').filter({ has: button('Retest ' + name) });
+  const coverage = () => page.locator('.instrument progress').evaluate(bar => bar.value);
+  await button('Test keyboard').click();
+  await ready(page, 'keyboard');
+  await page.keyboard.down('b');
+  await page.keyboard.press('c');
+  await page.keyboard.up('b');
+  assert.equal(await coverage(), 2);
+  await page.locator('.overview-link').click();
+  await ready(page, null);
   await button('Start guided check').click();
   await ready(page, 'keyboard');
+  assert.equal(await coverage(), 0);
   await button('Checked').click();
   await ready(page, 'mouse');
   await page.locator('#scene').click({ position: { x: 500, y: 300 } });
@@ -42,6 +52,27 @@ async function verifyGuidedReview(page) {
   assert.equal(await row('Monitor').locator('dd').textContent(), 'Unreviewed');
   assert.match(await row('Monitor').locator('p').textContent(), /pattern.*displayed/);
 
+  await button('Retest Keyboard').click();
+  await ready(page, 'keyboard');
+  await page.keyboard.press('a');
+  assert.equal(await coverage(), 1);
+  await button('Test mouse').click();
+  await ready(page, 'mouse');
+  await button('Test keyboard').click();
+  await ready(page, 'keyboard');
+  assert.equal(await coverage(), 1);
+  await button('Checked').click();
+  await ready(page, null);
+  assert.match(await row('Keyboard').locator('p').textContent(), /coverage 1\/104/);
+  assert.doesNotMatch(await row('Keyboard').locator('p').textContent(), /Peak/);
+  await button('Retest Keyboard').click();
+  await ready(page, 'keyboard');
+  assert.equal(await coverage(), 0);
+  await button('Checked').click();
+  await ready(page, null);
+  assert.match(await row('Keyboard').locator('p').textContent(), /No key presses/);
+  assert.match(await row('Mouse').locator('p').textContent(), /1 button press/);
+
   await page.setViewportSize({ width: 320, height: 640 });
   assert.ok(await summary.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight));
   await button('Retest Mouse').click();
@@ -66,6 +97,11 @@ async function verifyGuidedReview(page) {
   assert.equal(await summary.isVisible(), false, 'History dismisses the checklist');
   assert.equal(await page.locator('.check-steps').isVisible(), false);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await button('Test keyboard').click();
+  await ready(page, 'keyboard');
+  assert.equal(await coverage(), 2);
+  await button('Simultaneous').click();
+  assert.match(await page.locator('.measurements').textContent(), /Peak 2/);
 }
 
 (async () => {

@@ -1,4 +1,3 @@
-import type { PressReading } from '../input/KeyboardAdapter';
 import type { ChannelReading } from '../input/ChannelCheck';
 import { repaintLabel } from './monitorReadings';
 import type { ControllerRun } from '../input/ControllerRun';
@@ -15,11 +14,8 @@ import {
   speakerReport, type DeviceReport,
 } from './deviceReport';
 
-/** One subscription to the active device. Only a guided run keeps observations across visits. */
+/** Keep guided evidence across visits. The keyboard adapter owns its own progress. */
 export class CheckObservations implements GuidedEvidence {
-  private readonly keys = new Set<string>();
-  private peak = 0;
-  private presses: PressReading | null = null;
   private readonly patterns = new Set<MonitorMode>();
   private pixels: PixelReading | null = null;
   private timing: string | null = null;
@@ -39,6 +35,7 @@ export class CheckObservations implements GuidedEvidence {
 
   begin(): void {
     this.end();
+    this.inputs.keyboard.beginGuided();
     this.guided = true;
   }
 
@@ -54,19 +51,10 @@ export class CheckObservations implements GuidedEvidence {
     else this.unsubscribe = this.observe(id);
   }
 
-  private observe(id: DeviceId): () => void {
+  private observe(id: DeviceId): (() => void) | undefined {
     const inputs = this.inputs;
     switch (id) {
-      case 'keyboard': return inputs.keyboard.subscribe(({ held, tested }) => {
-        const { peak, pressCheck } = inputs.keyboard;
-        if (!tested.size) this.keys.clear();
-        for (const code of held.keys()) this.keys.add(code);
-        this.peak = peak ? Math.max(this.peak, Math.min(held.size, peak)) : 0;
-        if (pressCheck.phase === 'idle') this.presses = null;
-        else if (!this.guided || this.presses || pressCheck.phase === 'selecting' || pressCheck.phase === 'counting') {
-          this.presses = pressCheck;
-        }
-      });
+      case 'keyboard': return;
       case 'mouse': {
         let used = false;
         return inputs.mouse.subscribe(({ wheel }) => {
@@ -152,8 +140,9 @@ export class CheckObservations implements GuidedEvidence {
     switch (id) {
       case 'keyboard': {
         const keyboard = this.inputs.keyboard;
-        return this.guided ? keyboardReport(keyboard.profile, this.keys, this.peak, this.presses)
-          : keyboardReport(keyboard.profile, keyboard.snapshot().tested, keyboard.peak, this.presses);
+        const presses = keyboard.pressCheck;
+        return keyboardReport(keyboard.profile, keyboard.snapshot().tested, keyboard.peak,
+          presses.phase === 'idle' ? null : presses);
       }
       case 'mouse': return mouseReport(this.mouse, this.scrolled);
       case 'monitor': return monitorReport(this.patterns.size, this.pixels, this.timing);
@@ -167,11 +156,7 @@ export class CheckObservations implements GuidedEvidence {
     this.visited.delete(id);
     this.reports.delete(id);
     if (id === 'mouse') { this.mouse = null; this.scrolled = false; }
-    if (id === 'keyboard') {
-      this.keys.clear();
-      this.peak = 0;
-      this.presses = null;
-    }
+    if (id === 'keyboard' && this.guided) this.inputs.keyboard.reset();
     if (id === 'monitor') {
       this.patterns.clear();
       this.pixels = null;
@@ -183,6 +168,7 @@ export class CheckObservations implements GuidedEvidence {
 
   end(): void {
     this.watch(null);
+    if (this.guided) this.inputs.keyboard.endGuided();
     this.guided = false;
     for (const id of DEVICE_IDS) this.retest(id);
   }

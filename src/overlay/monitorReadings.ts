@@ -11,7 +11,7 @@ const hints: Partial<Record<MonitorMode, string>> = {
   checkerboard: 'Look for uneven squares. Zoom and display scaling can affect the pattern.',
   'horizontal-lines': 'Check the spacing between rows. Zoom and scaling can change fine lines.',
   'vertical-lines': 'Check the spacing between columns. Zoom and scaling can change fine lines.',
-  motion: 'Follow the moving bar and look for trails. Use Space on the test surface to pause.',
+  motion: 'Watch for trails. Press Space on the test surface to pause.',
 };
 
 export function pixelSummary(pixels: PixelReading): string {
@@ -54,6 +54,6 @@ export function monitorReading({ mode, pixels, repaint }: MonitorSnapshot, expan
   return {
     text: mode.replaceAll('-', ' ').toUpperCase() + '\n' + detail,
     hint: expanded ? 'Move, tap or press a key to reveal controls.'
-      : canFullscreen ? 'Select Check pixels to inspect five solid colors in fullscreen.' : preview,
+      : canFullscreen ? 'Check pixels shows five colors in fullscreen.' : preview,
   };
 }

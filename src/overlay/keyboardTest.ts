@@ -15,6 +15,7 @@ export function installKeyboardTest(
   const { controls, metrics, coverage } = overlay;
   let mode: Mode = 'Coverage';
   let guiding = false;
+  let captureTab = false;
   let previousPhase = '';
   let value = keyboard.snapshot();
   let profile = keyboard.profile;
@@ -54,6 +55,38 @@ export function installKeyboardTest(
     keyboard.reset();
     focus();
   }, 'Reset keyboard test');
+  const capture = textAction('Capture Tab', () => {
+    setCapture(!captureTab);
+    focus();
+  });
+  controls.append(capture);
+
+  function setCapture(enabled: boolean) {
+    if (captureTab === enabled) return;
+    captureTab = enabled;
+    capture.textContent = enabled ? 'Release Tab' : 'Capture Tab';
+    capture.classList.toggle('labeled-action', enabled);
+    render(performance.now());
+  }
+
+  // Runs only on the test surface, before the adapter observes the key on window.
+  // A Tab press check owns Tab from the selection press through the last release.
+  function handleNavigation(event: KeyboardEvent) {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    const tab = event.key === 'Tab';
+    if (!tab && event.key !== 'Escape') return;
+    const { phase, code } = keyboard.pressCheck;
+    const countingTab = (phase === 'selecting' || phase === 'counting') && code === 'Tab';
+    if (tab) {
+      if (captureTab || countingTab || (phase === 'selecting' && !code)) event.preventDefault();
+    } else if (captureTab || countingTab) {
+      event.preventDefault();
+      event.stopPropagation();
+      setCapture(false);
+      const exit = countingTab ? finish : capture;
+      (exit.hidden ? tabs[modes.indexOf(mode)]! : exit).focus({ preventScroll: true });
+    }
+  }
   const useNext = textAction('', () => {
     keyboard.startPressCheck(pending[0]);
     focus();
@@ -96,6 +129,7 @@ export function installKeyboardTest(
 
   function selectMode(next: Mode) {
     if (mode !== next) {
+      setCapture(false);
       mode = next;
       if (mode === 'Press count') keyboard.startPressCheck();
       else if (['selecting', 'counting'].includes(keyboard.pressCheck.phase)) keyboard.cancelPressCheck();
@@ -127,7 +161,8 @@ export function installKeyboardTest(
     const [reading, hint] = readout(now);
     if (metrics.textContent !== reading) metrics.textContent = reading;
     const needsFocus = !focused && (mode !== 'Press count' || ['counting', 'selecting'].includes(keyboard.pressCheck.phase));
-    overlay.setMessage(needsFocus ? 'Select the active test again or click the keyboard to resume.' : hint, true);
+    const instruction = captureTab ? 'Tab stays in the test. Press Esc to release it.' : hint;
+    overlay.setMessage(needsFocus ? 'Select the active test again or click the keyboard to resume.' : instruction, true);
   }
 
   function syncControls() {
@@ -137,6 +172,7 @@ export function installKeyboardTest(
     const selecting = checking && phase === 'selecting' && !code;
     tabs.forEach((tab, i) => tab.ariaPressed = String(modes[i] === mode));
     layout.hidden = !showingCoverage;
+    capture.hidden = checking;
     guide.hidden = reset.hidden = coverage.hidden = !showingCoverage;
     guide.ariaPressed = String(guiding);
     guide.disabled = !pending.length;
@@ -180,6 +216,8 @@ export function installKeyboardTest(
   update(value, true);
   return {
     update,
+    handleNavigation,
+    releaseTab: () => setCapture(false),
     get timingHold() { return value.held.size === 1 && mode !== 'Press count'; },
     tick(now: number) {
       if (focused !== (document.activeElement === surface) || this.timingHold) render(now);

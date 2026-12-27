@@ -19,6 +19,7 @@ async function verifyPixels(page) {
   await selected('white');
   await click(inline, 'Check pixels');
   await step(full, 1, 'white');
+  assert.equal(await button(full, 'Refresh rate (Hz)').count(), 0);
   await click(full, 'Hide controls');
   await full.locator('.instrument').waitFor({ state: 'hidden' });
   await page.keyboard.press('ArrowRight');
@@ -65,10 +66,24 @@ async function verifyTiming(page) {
     assert.match(text, /\d\s*Hz/i);
   }
   await reading(panel(page));
+  assert.equal(await button(panel(page), 'Refresh rate (Hz)').getAttribute('aria-pressed'), 'true');
   await click(panel(page), 'Fullscreen');
   await reading(fullscreen(page));
   await click(fullscreen(page), 'Exit fullscreen');
   await page.waitForFunction(() => !document.fullscreenElement);
+}
+
+async function verifyRefreshAction(page) {
+  const inline = panel(page);
+  const action = button(inline, 'Refresh rate (Hz)');
+  await action.waitFor();
+  assert.equal(await action.getAttribute('aria-pressed'), 'false');
+  await action.click();
+  await inline.locator('.measurements').filter({ hasText: /Browser repaint.*Hz/ }).waitFor();
+  assert.equal(await action.getAttribute('aria-pressed'), 'true');
+  assert.match(await button(inline, 'Monitor test pattern').getAttribute('aria-description'), /Refresh rate \(Hz\)/);
+  assert.match(await inline.innerText(), /can differ from the display setting/i);
+  await click(inline, 'Next pattern');
 }
 
 async function verifyGuided(page) {
@@ -99,7 +114,7 @@ async function verifyGuided(page) {
   await inline.filter({ hasText: '2/5' }).waitFor();
   await inline.locator('.test-message').filter({ hasText: /flagged colors/i }).waitFor();
   await click(inline, 'Monitor test pattern');
-  await click(inline, 'timing pattern');
+  await click(inline, 'Refresh rate (Hz) pattern');
   await inline.locator('.measurements').filter({ hasText: /Browser repaint.*Hz/ }).waitFor();
   await click(page, 'End');
   const row = page.getByRole('listitem').filter({ has: button(page, 'Retest Monitor') });
@@ -122,6 +137,7 @@ async function verifyPreview(page, url) {
   const inline = panel(page);
   await button(inline, 'Check pixels').waitFor();
   assert.equal(await button(inline, 'Fullscreen').count(), 0);
+  await verifyRefreshAction(page);
   await click(inline, 'Check pixels');
   await step(inline, 1, 'white');
   assert.match(await inline.innerText(), /only the preview/i);
@@ -140,6 +156,7 @@ async function verifyPreview(page, url) {
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(10000);
     await page.goto(server.url + '/monitor-test/');
+    await verifyRefreshAction(page);
     await verifyPixels(page);
     await page.goto(server.url + '/refresh-rate-test/');
     await verifyTiming(page);

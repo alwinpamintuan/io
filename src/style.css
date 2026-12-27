@@ -461,7 +461,8 @@ button:disabled { opacity:.4; cursor:default; }
 .instrument[data-device=keyboard] .choice-trigger span { margin-right:auto; }
 .instrument[data-device=keyboard] .choice-options { width:164px; left:0; transform:none; }
 .instrument[data-device=keyboard] .test-controls > .keyboard-action { flex:1; }
-.instrument[data-device=keyboard] .test-controls:has(.keyboard-skip:not([hidden])) .control-icon:first-child { display:none; }
+.instrument[data-device=keyboard] .control-icon:first-child { display:none; }
+.instrument[data-device=keyboard] .test-controls > button { padding-inline:6px; }
 .instrument[data-device=keyboard] .test-controls > button:not(.glyph-control) { color:var(--accent); background:var(--selected); font-weight:600; }
 .instrument[data-device=keyboard] .test-controls > button.labeled-action:not(.glyph-control) { color:white; background:var(--ink); }
 @media (max-width:710px) {
@@ -471,7 +472,6 @@ button:disabled { opacity:.4; cursor:default; }
 @media (max-width:710px), (max-height:540px) {
   .instrument[data-device=keyboard] .test-controls { gap:4px; }
   .instrument[data-device=keyboard] .test-controls button { font-size:12px; padding:4px 6px; gap:3px; }
-  .instrument[data-device=keyboard] .control-icon:first-child { display:none; }
   .instrument[data-device=keyboard] .test-controls > button { padding-inline:5px; }
 }
 @media (max-height:619px) {
@@ -481,7 +481,7 @@ button:disabled { opacity:.4; cursor:default; }
 }
 @media (min-width:540px) and (max-width:710px) and (max-height:540px) {
   .instrument[data-device=keyboard]:not([hidden]) {
-    width:calc(100vw - 24px); grid-template-columns:minmax(0,1fr) 280px; gap:4px;
+    width:calc(100vw - 24px); grid-template-columns:minmax(0,1fr) 340px; gap:4px;
   }
 }
 .instrument[data-device=audio]:not([hidden]) {
@@ -607,6 +607,7 @@ button:disabled { opacity:.4; cursor:default; }
 .monitor-fullscreen.controls-hidden .instrument { visibility:hidden; }
 .instrument[data-device=monitor] .test-controls { position:relative; }
 .instrument[data-device=monitor] .pattern-rail { position:static; }
+.instrument[data-device=monitor] .pattern-glyph[data-value=timing] { text-transform:none; }
 .instrument[data-device=monitor] .test-message { line-height:1.4; }
 .instrument[data-device=monitor] .test-controls > button[aria-pressed=true] { color:white; background:var(--accent); }
 @media (min-width:800px) {
@@ -621,13 +622,19 @@ button:disabled { opacity:.4; cursor:default; }
   .instrument[data-device=monitor] .test-controls > button.glyph-control { width:38px; }
   .instrument[data-device=monitor] .test-controls .choice-trigger { padding-inline:6px; }
 }
-@media (max-height:540px) and (min-width:550px) {
+@media (max-height:540px) and (min-width:540px) {
   .instrument[data-device=monitor]:not([hidden]) {
     display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 8px;
     width:min(820px,calc(100vw - 24px));
   }
   .instrument[data-device=monitor] .test-controls { margin-top:0; max-width:min(54vw,400px); }
   .instrument[data-device=monitor] .test-message { grid-column:1/-1; margin:3px 0 0; }
+}
+@media (max-width:799px), (max-height:540px) {
+  /* Keep the two test actions together above the pattern navigation. */
+  .instrument[data-device=monitor] .test-controls:has(.refresh-rate:not([hidden])) {
+    max-width:230px; margin-inline:auto;
+  }
 }
 /* In short landscape windows, keep the inspection area between the corner
    controls clear. The guided actions share the bottom row with the dock. */

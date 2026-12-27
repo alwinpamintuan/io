@@ -78,6 +78,9 @@ export class DeviceInputManager {
     this.onActivity?.();
   }
   private readonly keyboardFocus = () => this.keyboardTest?.tick(performance.now());
+  private readonly keyboardNavigation = (event: KeyboardEvent) => {
+    if (this.active === 'keyboard') this.keyboardTest?.handleNavigation(event);
+  };
   get canPlaySpeaker(): boolean {
     return this.active === 'audio' && !!this.speakerTest?.interactive;
   }
@@ -144,6 +147,7 @@ export class DeviceInputManager {
     document.addEventListener('visibilitychange', this.visibility);
     canvas.addEventListener('focus', this.keyboardFocus);
     canvas.addEventListener('blur', this.keyboardFocus);
+    canvas.addEventListener('keydown', this.keyboardNavigation);
     window.addEventListener('blur', this.blur);
   }
   get activeDevice(): DeviceId | null {
@@ -163,7 +167,9 @@ export class DeviceInputManager {
       if (this.active) this.stopActive();
       this.active = next;
       this.canvas.ariaLabel = next ? DEVICES[next].name + ' test surface' : this.overviewLabel;
-      this.canvas.ariaDescription = next ? DEVICES[next].prompt + '. Press Tab to reach the controls.' : null;
+      this.canvas.ariaDescription = next === 'keyboard'
+        ? 'Press keys to test them. Tab moves to controls unless captured. Escape releases Tab.'
+        : next ? DEVICES[next].prompt + '. Press Tab to reach the controls.' : null;
       if (next) {
         this.canvas.tabIndex = -1;
         // Opening Info during a transition takes precedence over automatic focus.
@@ -281,6 +287,7 @@ export class DeviceInputManager {
     else if (this.state) this.setState(this.state);
   };
   private blur = (): void => {
+    this.keyboardTest?.releaseTab();
     this.camera.interruptCheck();
     this.controller.run.interrupt();
     this.monitor.resetTiming();
@@ -340,6 +347,7 @@ export class DeviceInputManager {
     document.removeEventListener('visibilitychange', this.visibility);
     this.canvas.removeEventListener('focus', this.keyboardFocus);
     this.canvas.removeEventListener('blur', this.keyboardFocus);
+    this.canvas.removeEventListener('keydown', this.keyboardNavigation);
     window.removeEventListener('blur', this.blur);
   }
 }

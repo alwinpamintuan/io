@@ -16,7 +16,9 @@ export function pressReadout(check: PressReading, value: KeyboardSnapshot): [str
   if (phase === 'counting') {
     const state = value.held.has(code!) ? 'Key held' : count >= PRESS_TARGET ? 'Ready to finish' : 'Key released';
     return [`${code}  ${count} of ${PRESS_TARGET} presses\n${state}`,
-      `Press and release the same key ${PRESS_TARGET} times, then choose Finish. Auto-repeat is ignored.`];
+      code === 'Tab'
+        ? `Press and release Tab ${PRESS_TARGET} times. Press Esc to reach Finish.`
+        : `Press and release the same key ${PRESS_TARGET} times, then choose Finish. Auto-repeat is ignored.`];
   }
   const label = code ? code + '\n' : '';
   return [label + pressSummary(check), phase === 'interrupted'

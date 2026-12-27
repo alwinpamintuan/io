@@ -30,6 +30,7 @@ export class KeyboardAdapter extends ObservableAdapter<KeyboardSnapshot> {
   private preHeld = new Set<string>();
   private highest = 0;
   private check: PressReading = { phase: 'idle', code: null, count: 0 };
+  private standalone: { tested: Set<string>; highest: number; check: PressReading } | null = null;
   private targetWasHeld = false;
   private last: string | null = null;
   private holdMs: number | null = null;
@@ -55,6 +56,20 @@ export class KeyboardAdapter extends ObservableAdapter<KeyboardSnapshot> {
   }
   get peak(): number { return this.highest; }
   get pressCheck(): PressReading { return { ...this.check }; }
+
+  beginGuided(): void {
+    this.standalone = { tested: this.tested, highest: this.highest, check: this.check };
+    this.tested = new Set();
+    this.reset();
+  }
+  endGuided(): void {
+    if (!this.standalone) return;
+    this.tested = this.standalone.tested;
+    this.highest = this.standalone.highest;
+    this.check = this.standalone.check;
+    this.standalone = null;
+    this.clearHeld();
+  }
 
   restartPeak(): void {
     // Keep the live display accurate while excluding keys held before this trial.

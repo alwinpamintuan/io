@@ -5,7 +5,7 @@
 ## Using the workstation
 
 - Hover over a device or focus its dock button to highlight it. Click the device or its name to start a test. Hover, focus or hold an icon for help. A long press shows help without activating the control.
-- **Keyboard navigation** — Tab to the dock, then use the arrow keys to preview a device. Home and End jump to the first and last devices. Enter or Space opens the test. Select the active device again to return to its test surface. Tab on the keyboard test counts as a key press and moves focus to the controls.
+- **Keyboard navigation** — Tab to the dock, then use the arrow keys to preview a device. Home and End jump to the first and last devices. Enter or Space opens the test. Select the active device again to return to its test surface. On the keyboard test, Tab normally registers and moves focus to the controls.
 - Type the first letters of an option in a picker, then press Enter to select it. Escape cancels. Tab and Shift+Tab leave the picker. With **Info** open, Tab into the instructions to scroll them with the keyboard. Escape closes the guide and returns focus to Info.
 - In any individual tester, open **Results** to review observations and a suggested next step. This stops active playback, camera or microphone capture. Choose **Back to test** to continue. The keyboard keeps its coverage across visits. Other individual results apply to the current visit.
 - **Start guided check** walks through the devices. Choose **Checked**, **Problem** or **Skip** for each one. Switch testers at any time. **End**, Home or navigating back to the workstation opens a partial checklist. Tests you never opened are marked separately from tests that received no input.
@@ -54,10 +54,12 @@ The comparison looks for a sustained rise above the quiet baseline and repeated 
 ### Checking keys
 
 - **Coverage** counts positions on the illustrated ANSI keyboard. Choose Full size (104), Tenkeyless (87), Compact (61 main typing positions), or Numpad (17). Other keys still register. Charcoal marks held keys, green marks observed keys, and **Next key** highlights a suggestion in amber. **Skip key** moves it to the end without adding credit.
-- **Press count** lets you select a key by tapping it once or choosing it from the layout, even if it never registers. Then press and release it ten times and choose **Finish**. The selection tap and held-key auto-repeat are excluded. If the window loses focus, start a new count.
+- **Press count** lets you select a key by tapping it once or choosing it from the layout, even if it never registers. Then press and release it ten times and choose **Finish**. The selection tap and held-key auto-repeat are excluded. Selecting Tab captures it automatically. Press Escape to reach **Finish**. If the window loses focus, start a new count.
 - **Simultaneous** shows the current combination and peak number held together. **Reset peak** starts a fresh trial. Release any held keys before trying again.
 
-Some shortcuts never reach the browser. Tab moves focus, so select the active test again to resume. These readings cannot confirm a faulty switch or certify rollover. The guided summary uses counts from the current run and omits key names.
+Choose **Capture Tab** in Coverage or Simultaneous to keep testing after a Tab press. Press Escape or choose **Release Tab** to restore navigation. Some shortcuts never reach the browser. These readings cannot confirm a faulty switch or certify rollover.
+
+Guided checks and keyboard retests start fresh. The summary uses the same counts as the test and omits key names. Closing the checklist restores your standalone progress.
 
 ### Checking speakers and headphones
 
@@ -72,7 +74,7 @@ Follow the **Clockwork Bird** around your head, listen for the **Midnight Train*
 - Select **Check pixels** to open fullscreen where available. Inspect white, black, red, green and blue at your own pace. Look for a dot that stands out in the same place across colors. Choose **Looks clear** or **Spot seen** for each field. **Back** lets you replace a choice. **End check** keeps a partial result. The summary lists the colors you flagged. Only you can judge what you see.
 - **Hide controls** gives you a clear view. Move the pointer, tap the screen or press a key to bring them back. Exit fullscreen at any point without losing your place. If fullscreen is unavailable, the preview covers only part of the display. Repeat the check in fullscreen to inspect the entire panel.
 - Outside a check, use the pattern menu or the previous and next arrows. On the test surface, Left and Right switch patterns and Space pauses or resumes motion. Zoom and scaling affect fine lines.
-- Open **Refresh Rate Tester** and keep the tab active. The browser repaint estimate uses the median interval between animation frames over the most recent three seconds. Readings start after at least one second and ten intervals. A long interval is at least 1.5 times the median. The longest interval and count help you spot uneven timing. A gap over half a second, changing focus or resizing restarts sampling. Browser scheduling and system load can change the reading independently of the panel refresh setting.
+- Select **Refresh rate (Hz)** in Monitor or open **Refresh Rate Tester** and keep the tab active. The browser repaint estimate uses the median interval between animation frames over the most recent three seconds. Readings start after at least one second and ten intervals. A long interval is at least 1.5 times the median. The longest interval and count help you spot uneven timing. A gap over half a second, changing focus or resizing restarts sampling. Browser scheduling and system load can change the reading independently of the panel refresh setting.
 
 ### Checking webcam motion
 

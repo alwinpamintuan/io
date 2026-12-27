@@ -33,10 +33,10 @@ export const SEO_PAGES: readonly SeoPage[] = [
     description: 'Test keyboard coverage, compare ten taps with the presses your browser receives and check how many keys register together. Supports full-size, tenkeyless and compact layouts.',
     intro: 'Choose a layout in Coverage. Held keys turn charcoal and observed keys turn green. Next key highlights a suggestion. Skip key moves it to the end without counting it.',
     sections: [
-      { heading: 'Layout and progress', text: 'The drawing stays full size. Choose all 104 ANSI positions, the 87 without the number pad, the 61 main typing keys or the 17 number pad keys. Other keys still register. Progress stays marked when you switch tests. Reset clears it.' },
+      { heading: 'Layout and progress', text: 'Choose all 104 ANSI positions, the 87 without the number pad, the 61 main typing keys or the 17 number pad keys. Other keys still register. Progress stays marked when you switch tests. Guided checks and retests start fresh. Closing the checklist restores your previous progress.' },
       { heading: 'Check for missed presses', text: 'In Press count, tap once to select a key or choose it from the layout if it won’t respond. Then press and release it ten times and choose Finish. Only complete presses count. Auto-repeat is ignored. Repeat the check if the count differs.' },
       { heading: 'Simultaneous keys', text: 'Hold a combination you use and check which keys appear. Peak shows the largest number held together since reset. Browser and system shortcuts can affect results. This test cannot certify rollover or diagnose a broken switch.' },
-      { heading: 'Shortcuts and privacy', text: 'Escape is testable. Tab moves focus to controls. Click the keyboard or select the active test again to resume. Hold a key to inspect its duration and repeat timing. Key data stays in page memory. The guided summary omits key names.' },
+      { heading: 'Shortcuts and privacy', text: 'Choose Capture Tab to keep typing after Tab. Press count captures Tab automatically when you select it for testing. Escape releases Tab and can be tested when capture is off. Hold a key to inspect its duration and repeat timing. Key data stays in page memory. The guided summary omits key names.' },
     ],
   },
   {
@@ -112,7 +112,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { heading: 'View the whole screen', text: 'Select Hide controls to inspect the edges. Move the pointer, tap or press a key to bring the controls back. Exiting fullscreen preserves your place. Clean the screen and recheck any marks that stay in the same location.' },
       { heading: 'Color and geometry', text: 'Gradients, color ramps and near-black or near-white steps show tonal separation. Grids, checkerboards and lines help you inspect geometry.' },
       { heading: 'Motion patterns', text: 'Adjust movement speed and direction, or pause the pattern. Zoom, display scaling and pattern size affect fine detail. Trails or softness may come from the browser, graphics pipeline or panel. This test cannot measure panel response time.' },
-      { heading: 'Timing and viewing conditions', text: 'Open the refresh-rate test to estimate browser frame timing. Lighting, display settings and viewing position affect visual checks, so keep conditions consistent when comparing patterns. No readings are uploaded or saved.' },
+      { heading: 'Timing and viewing conditions', text: 'Choose Refresh rate (Hz) to estimate browser frame timing. Lighting, display settings and viewing position affect visual checks, so keep conditions consistent when comparing patterns. No readings are uploaded or saved.' },
     ],
   },
   {

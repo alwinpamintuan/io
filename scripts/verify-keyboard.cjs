@@ -40,6 +40,18 @@ async function verifyCoverage(page, panel) {
   await button(panel, 'Coverage').click();
   await page.keyboard.press('x');
   await coverage(104, 2);
+
+  await button(panel, 'Capture Tab').click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('q');
+  await coverage(104, 3);
+  await page.locator('canvas#scene:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await button(panel, 'Capture Tab').evaluate(el => el === document.activeElement));
+  await coverage(104, 3);
+  await button(panel, 'Coverage').click();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('canvas#scene:focus').count(), 0);
 }
 
 async function verifyPressCount(page, panel) {
@@ -77,6 +89,24 @@ async function verifyChord(page, panel) {
   await reading(panel, 'Peak 3');
 }
 
+async function verifyTabCount(page, panel) {
+  await button(panel, 'Press count').click();
+  await page.keyboard.press('Tab');
+  await reading(panel, /Tab\s+0 of 10/);
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Tab');
+  await reading(panel, /Tab\s+10 of 10/);
+  await page.keyboard.press('Escape');
+  assert.ok(await button(panel, 'Finish').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  await reading(panel, '10 of 10 planned presses. Count matched');
+  await button(panel, 'Try again').click();
+  await panel.getByRole('combobox', { name: 'Test key' }).click();
+  await panel.getByRole('option', { name: 'Tab', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await reading(panel, /Tab\s+1 of 10/);
+  await button(panel, 'Finish').click();
+}
+
 async function verifyGuidedFallback(page, url) {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -86,8 +116,11 @@ async function verifyGuidedFallback(page, url) {
   });
   await page.goto(url);
   await page.locator('.fallback-mode').waitFor();
-  await button(page, 'Start guided check').click();
   const panel = page.locator('.instrument');
+  await button(page, 'Test keyboard').click();
+  await verifyTabCount(page, panel);
+  await page.locator('.overview-link').click();
+  await button(page, 'Start guided check').click();
   await verifyChord(page, panel);
   const bounds = await panel.boundingBox();
   const dock = await page.getByRole('navigation', { name: 'Peripheral tests' }).boundingBox();
@@ -126,6 +159,7 @@ async function verifyGuidedFallback(page, url) {
     await verifyChord(page, panel);
     await button(panel, 'Reset peak').click();
     await reading(panel, 'Peak 0');
+    await verifyTabCount(page, panel);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await verifyGuidedFallback(page, server.url);

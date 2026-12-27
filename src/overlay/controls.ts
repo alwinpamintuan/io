@@ -193,14 +193,14 @@ export function syncChoices(parent: HTMLElement): void {
         button.dataset.index = String(option.index);
         button.disabled = option.matches(':disabled');
         button.tabIndex = -1;
-        button.ariaLabel = patterns ? `${option.value} pattern` : option.label;
+        button.ariaLabel = patterns ? `${option.label} pattern` : option.label;
         button.className = patterns ? 'pattern-glyph' : 'choice-option';
         const sample = PATTERN_SAMPLES[option.value];
         if (patterns && sample) {
           button.classList.add('sample');
           button.style.setProperty('--sample', sample);
         }
-        if (patterns) { button.append(icon(PATTERN_ICONS[option.value] ?? 'monitor')); const label = document.createElement('span'); label.textContent = option.value.replaceAll('-', ' '); button.append(label); }
+        if (patterns) { button.append(icon(PATTERN_ICONS[option.value] ?? 'monitor')); const label = document.createElement('span'); label.textContent = option.label.replaceAll('-', ' '); button.append(label); }
         else { button.textContent = option.label; button.setAttribute('role', 'option'); }
         const parent = option.parentElement;
         if (parent instanceof HTMLOptGroupElement) {

@@ -3,6 +3,8 @@ import type { OverlayManager } from './OverlayManager';
 import { designButton, syncChoices, textAction } from './controls';
 import { monitorReading } from './monitorReadings';
 
+const REFRESH_RATE = 'Refresh rate (Hz)';
+
 export function installMonitorTest(overlay: OverlayManager, monitor: MonitorAdapter) {
   let denied = false;
   let last: MonitorSnapshot | undefined;
@@ -15,8 +17,11 @@ export function installMonitorTest(overlay: OverlayManager, monitor: MonitorAdap
 
   const start = action('Check pixels', () => requestFullscreen(true));
   start.className = 'labeled-action';
+  const refresh = action(REFRESH_RATE, () => monitor.setMode('timing'));
+  refresh.className = 'refresh-rate';
   const previous = overlay.button('Previous pattern', () => monitor.step(-1));
   const picker = overlay.select('Monitor test pattern', MONITOR_MODES, true);
+  picker.options[MONITOR_MODES.indexOf('timing')]!.label = REFRESH_RATE;
   picker.addEventListener('change', () => monitor.setMode(picker.value as MonitorMode));
   const next = overlay.button('Next pattern', () => monitor.step(1));
   const speed = overlay.select('Motion speed in CSS pixels per second', ['60', '180', '360', '720']);
@@ -68,6 +73,8 @@ export function installMonitorTest(overlay: OverlayManager, monitor: MonitorAdap
     last = value;
     wasExpanded = expanded;
     start.hidden = previous.hidden = next.hidden = picker.hidden = running;
+    refresh.hidden = running || mode === 'motion' || (expanded && mode !== 'timing');
+    refresh.ariaPressed = String(mode === 'timing');
     back.hidden = clear.hidden = spot.hidden = end.hidden = !running;
     back.disabled = pixels.index === 0;
     clear.ariaPressed = String(pixels.answer === 'clear');
