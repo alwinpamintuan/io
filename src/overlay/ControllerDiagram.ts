@@ -1,6 +1,7 @@
 import type { SceneController } from '../scene/SceneController';
 import type { GamepadSnapshot } from '../input/GamepadAdapter';
-import { CONTROLLER_LEGENDS, type LegendStyle } from '../scene/devices/controllerLegends';
+import type { CircleReading } from '../input/StickChecks';
+import { CONTROLLER_LEGENDS, type LegendStyle } from '../app/controllerLegends';
 
 const trigger = 'M-26 58H26Q37 58 36 70L31 113Q30 127 16 127H-16Q-30 127-31 113L-36 70Q-37 58-26 58Z';
 
@@ -41,6 +42,7 @@ function stick(side: string) {
       <circle r="42" stroke-dasharray="2 4"/>
       <circle r="10.5"/><circle r="4.2"/>
     </g>
+    <path class="stick-trace" fill="none" stroke="#167653" stroke-width="4" stroke-linecap="round"/>
     <line class="stick-vector" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
     <g class="stick-cap">
       <circle r="18"/><text y="1"></text>
@@ -77,6 +79,8 @@ export class ControllerDiagram {
       cap: svg.querySelector('.stick-cap')!,
       label: svg.querySelector('text')!,
       line: svg.querySelector('line')!,
+      trace: svg.querySelector('.stick-trace')!,
+      traced: null as CircleReading | null,
       signature: '',
     }));
     this.sides = Array.from(this.element.querySelectorAll('[data-side]'), (node) => ({
@@ -89,6 +93,29 @@ export class ControllerDiagram {
     this.gamepad(null);
   }
 
+  get legendStyle(): LegendStyle { return this.style; }
+
+  // Draw only measured sectors. Preserve gaps and radial overshoot on square gates.
+  trace(readings: readonly (CircleReading | null)[] | null) {
+    this.sticks.forEach((stick, i) => {
+      const reading = readings?.[i] ?? null;
+      if (stick.traced === reading) return;
+      stick.traced = reading;
+      const radii = reading?.radii;
+      let path = '';
+      radii?.forEach((radius, sector) => {
+        if (!radius) return;
+        const angle = 2 * Math.PI / radii.length;
+        const r = radius * travel;
+        for (const edge of [-0.42, 0.42]) {
+          const a = (sector + edge) * angle;
+          path += (edge < 0 ? 'M' : 'L') + (r * Math.cos(a)).toFixed(1) + ' ' + (r * Math.sin(a)).toFixed(1);
+        }
+      });
+      stick.trace.setAttribute('d', path);
+    });
+  }
+
   setStyle(style: LegendStyle) {
     this.style = style;
     this.gamepad(this.snapshot);
@@ -96,6 +123,7 @@ export class ControllerDiagram {
 
   gamepad(snapshot: GamepadSnapshot | null) {
     this.snapshot = snapshot;
+    if (!snapshot?.standard) this.trace(null);
     if (snapshot && !snapshot.standard) {
       this.element.hidden = true;
       return;

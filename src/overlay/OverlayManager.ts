@@ -1,9 +1,10 @@
-import { KEY_LAYOUT } from '../input/keyboardLayout';
+import { previewStatus } from './cameraReadings';
+import { MOUSE_BUTTONS } from '../input/PointerAdapter';
 import type { DeviceId, SceneState } from '../app/state';
 import type { SceneController } from '../scene/SceneController';
 import type { CameraSnapshot } from '../input/CameraAdapter';
 import type { GamepadSnapshot } from '../input/GamepadAdapter';
-import { designButton } from './controls';
+import { designButton, designChoice, fitOpenChoice, textAction } from './controls';
 import { ControllerDiagram } from './ControllerDiagram';
 import { OverviewField } from './OverviewField';
 
@@ -12,7 +13,6 @@ export class OverlayManager {
   readonly coverage = document.createElement('progress');
   private readonly switches = document.createElement('div');
   private readonly level = document.createElement('meter');
-  private observedButtons = 0;
   readonly metrics = document.createElement('output');
   readonly controls = document.createElement('div');
   readonly message = document.createElement('p');
@@ -20,6 +20,7 @@ export class OverlayManager {
   private device: DeviceId | null = null;
   private entering = false;
   private readonly shelfSize = new ResizeObserver(() => {
+    fitOpenChoice(this.controls);
     if (this.device === 'camera') this.update();
   });
   private readonly preview = document.createElement('div');
@@ -39,6 +40,7 @@ export class OverlayManager {
       >,
   ) {
     this.shelfSize.observe(this.root);
+    this.shelfSize.observe(parent);
     this.overviewField = scene.overviewBounds
       ? new OverviewField(parent, { overviewBounds: scene.overviewBounds.bind(scene) })
       : null;
@@ -65,12 +67,10 @@ export class OverlayManager {
     this.indexed.setAttribute('role', 'group');
     this.indexed.ariaLabel = 'Browser indexed controller observations';
     this.message.setAttribute('role', 'status');
-    this.coverage.max = KEY_LAYOUT.length;
-    this.coverage.ariaLabel = 'Keys detected on the illustrated ANSI layout';
     const display = document.createElement('div');
     display.className = 'test-display';
     this.switches.className = 'button-states';
-    for (const name of ['Left', 'Right', 'Middle', 'Back', 'Forward']) {
+    for (const name of MOUSE_BUTTONS) {
       const indicator = document.createElement('span');
       indicator.textContent = name;
       this.switches.append(indicator);
@@ -98,6 +98,8 @@ export class OverlayManager {
     this.level.hidden = this.device !== 'microphone';
     if (!this.level.hidden) this.level.value = 0;
     this.controls.inert = this.entering;
+    this.root.style.pointerEvents = this.entering ? 'none' : '';
+    if (!this.entering) this.root.style.opacity = '1';
     if (previous !== this.device) {
       this.controls.replaceChildren();
       this.metrics.textContent = '';
@@ -121,13 +123,13 @@ export class OverlayManager {
       this.previewStatus.textContent = '';
     }
   }
-  mouseButtons(mask: number, reset = false): void {
-    if (reset) this.observedButtons = 0;
-    this.observedButtons |= mask;
+  mouseButtons(mask: number, counts: readonly number[]): void {
     for (let i = 0; i < this.switches.children.length; i++) {
       const button = this.switches.children[i]!;
       const bit = 1 << i;
-      const state = mask & bit ? 'held' : this.observedButtons & bit ? 'tested' : 'untested';
+      const state = mask & bit ? 'held' : counts[i] ? 'tested' : 'untested';
+      const label = `${MOUSE_BUTTONS[i]}\n${counts[i]}`;
+      if (button.textContent !== label) button.textContent = label;
       if (button.getAttribute('data-state') !== state) button.setAttribute('data-state', state);
     }
   }
@@ -146,8 +148,7 @@ export class OverlayManager {
           : value.settings?.aspectRatio || 16 / 9;
     this.cameraGuides.style.width = `${Math.min(1, aspect / (16 / 9)) * 100}%`;
     this.cameraGuides.style.height = `${Math.min(1, 16 / 9 / aspect) * 100}%`;
-    this.previewStatus.textContent =
-      value.state === 'requesting' ? '…' : value.state === 'idle' ? 'Camera off' : value.state === 'live' ? '' : '∕';
+    this.previewStatus.textContent = previewStatus[value.state];
     if (this.video !== value.video) {
       this.video?.remove();
       this.video = value.video;
@@ -165,6 +166,7 @@ export class OverlayManager {
   gamepad(value: GamepadSnapshot | null): void {
     this.controllerDiagram.gamepad(value);
     if (!this.scene.controllerBounds && this.device === 'controller') this.controllerDiagram.place(undefined, '1');
+    if (!this.indexedSignature && (!value || (value.standard && value.buttons.length <= 17 && value.axes.length <= 4))) return;
     const observations = value
       ? [
           ...value.buttons
@@ -189,11 +191,25 @@ export class OverlayManager {
     });
     this.indexed.hidden = this.device !== 'controller' || !observations.length;
   }
+  select(label: string, values: readonly (string | { label: string; options: string[] })[], patterns = false): HTMLSelectElement {
+    const select = document.createElement('select');
+    select.ariaLabel = label;
+    values.forEach((value) => {
+      if (typeof value === 'string') select.append(new Option(value, value));
+      else {
+        const group = document.createElement('optgroup');
+        group.label = value.label;
+        for (const item of value.options) group.append(new Option(item, item));
+        select.append(group);
+      }
+    });
+    this.controls.append(select);
+    designChoice(select, patterns);
+    return select;
+  }
   button(label: string, action: () => void, name = label): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
+    const button = textAction(label, action);
     designButton(button, label, name);
-    button.addEventListener('click', action);
     this.controls.append(button);
     return button;
   }
@@ -207,11 +223,12 @@ export class OverlayManager {
   update(): void {
     this.overviewField?.update();
     if (!this.device) return;
-    const progress = this.scene.focusProgress?.() ?? 1;
-    this.root.hidden = this.entering && progress < 0.7;
-    this.root.style.opacity = String(this.entering ? Math.min(1, Math.max(0, (progress - 0.7) / 0.25)) : 1);
-    this.root.style.pointerEvents = this.entering ? 'none' : '';
-    this.preview.hidden = this.device !== 'camera' || this.root.hidden;
+    if (this.entering) {
+      const progress = this.scene.focusProgress?.() ?? 1;
+      this.root.hidden = progress < 0.7;
+      this.root.style.opacity = String(Math.min(1, Math.max(0, (progress - 0.7) / 0.25)));
+      this.preview.hidden = this.device !== 'camera' || this.root.hidden;
+    }
     if (this.device === 'controller') {
       if (this.root.hidden) this.controllerDiagram.element.hidden = true;
       else this.controllerDiagram.place(this.scene.controllerBounds?.(), this.root.style.opacity);
@@ -220,17 +237,22 @@ export class OverlayManager {
     const anchor = this.scene.anchor(this.device),
       bounds = this.scene.focusBounds?.(this.device);
     const w = window.innerWidth;
-    const width = Math.min(w >= 900 ? w * 0.34 : 310, w - 48, 440);
+    const compact = window.innerHeight < 620;
+    const top = compact ? 72 : 90;
+    const gap = compact ? 10 : 20;
+    const bottom = this.root.getBoundingClientRect().top - gap;
+    // Follow the model's projected location even on a phone rotated into landscape.
+    const beside = bounds && bounds.right < w * 0.62;
+    const left = beside ? bounds.right + gap : 0;
+    const desiredWidth = beside ? Math.min(w * 0.36, w - left - 16, 440) : Math.min(310, w - 48);
+    const room = bottom - (bounds && !beside ? Math.max(top, bounds.bottom + gap) : top);
+    const height = Math.min(desiredWidth * 9 / 16, Math.max(64, room));
+    const width = height * 16 / 9;
+    const x = beside ? left : (w - width) / 2;
+    const preferredY = !bounds ? (top + bottom - height) / 2
+      : beside ? anchor.y - height / 2 : bounds.bottom + gap;
+    const y = Math.max(top, Math.min(bottom - height, preferredY));
     this.preview.style.width = `${width}px`;
-    const x = w >= 900 ? Math.min(w - width - 24, (bounds?.right ?? anchor.x) + 28) : (w - width) / 2;
-    const bottom = this.root.getBoundingClientRect().top - 20;
-    const y = Math.max(
-      90,
-      Math.min(
-        bottom - this.preview.offsetHeight,
-        w >= 900 ? anchor.y - this.preview.offsetHeight / 2 : (bounds?.bottom ?? anchor.y) + 20,
-      ),
-    );
     this.preview.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     this.preview.style.opacity = this.root.style.opacity;
   }

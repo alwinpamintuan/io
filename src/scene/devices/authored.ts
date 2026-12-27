@@ -1,16 +1,8 @@
 import { BufferAttribute, BufferGeometry } from 'three';
-import source from '../../../assets/devices.gltf?raw';
+import { partGeometry } from '../geometryAsset';
 import { GraphicSolid } from './primitives';
 import type { Materials } from './primitives';
 
-// The authoring script packs aligned Float32 positions and Uint16 indices.
-const asset = JSON.parse(source) as {
-  buffers: { uri: string }[];
-  bufferViews: { byteOffset: number }[];
-  accessors: { bufferView: number; count: number }[];
-  meshes: { name: string; primitives: { attributes: { POSITION: number }; indices: number }[] }[];
-};
-const bytes = Uint8Array.from(atob(asset.buffers[0]!.uri.split(',')[1]!), c => c.charCodeAt(0));
 const finishes: Record<string, keyof Materials> = {
   'mouse.shell': 'paper', 'mouse.wheel': 'secondary', 'mouse.wheel_well': 'ink', 'mouse.underside': 'ink',
   'mouse.side_button_1': 'sideDeep', 'mouse.side_button_2': 'sideDeep',
@@ -34,15 +26,10 @@ const finishes: Record<string, keyof Materials> = {
 };
 
 export function authoredPart(name: string, materials: Materials, flat: boolean): GraphicSolid {
-  const primitive = asset.meshes.find(mesh => mesh.name === name)?.primitives[0];
-  if (!primitive) throw new Error('Missing authored part: ' + name);
-  const pos = asset.accessors[primitive.attributes.POSITION]!;
-  const idx = asset.accessors[primitive.indices]!;
+  const { positions, indices } = partGeometry(name);
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(bytes.buffer,
-    asset.bufferViews[pos.bufferView]!.byteOffset, pos.count * 3), 3));
-  geometry.setIndex(new BufferAttribute(new Uint16Array(bytes.buffer,
-    asset.bufferViews[idx.bufferView]!.byteOffset, idx.count), 1));
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setIndex(new BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const solid = new GraphicSolid(geometry, materials[flat ? 'paper' : finishes[name] ?? 'paper'], flat);
   solid.object.name = solid.mesh.name = name;

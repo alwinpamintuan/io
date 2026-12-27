@@ -1,3 +1,12 @@
+function availableInputs(devices: MediaDeviceInfo[], kind: MediaDeviceKind): MediaDeviceInfo[] {
+  const inputs = devices.filter(device => device.kind === kind && device.deviceId);
+  // Windows may expose several routes to the same microphone. Preserve distinct
+  // endpoints, even with identical names or missing group information.
+  const alias = (device: MediaDeviceInfo) => device.deviceId === 'default' || device.deviceId === 'communications';
+  const groups = new Set(inputs.filter(device => !alias(device)).map(device => device.groupId));
+  return inputs.filter(device => !alias(device) || !device.groupId || !groups.has(device.groupId));
+}
+
 /** Permission-aware exposure only; enumeration never requests capture permission. */
 export class MediaInputs {
   inputs: readonly MediaDeviceInfo[] = [];
@@ -14,7 +23,7 @@ export class MediaInputs {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
       if (!this.active || generation !== this.generation) return;
-      this.inputs = devices.filter((device) => device.kind === this.kind && !!device.deviceId);
+      this.inputs = availableInputs(devices, this.kind);
       this.exposure = this.inputs.some((device) => !!device.label) ? 'exposed' : 'restricted';
       if (this.selected && !this.inputs.some((device) => device.deviceId === this.selected)) this.selected = '';
       this.changed();

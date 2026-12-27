@@ -1,6 +1,7 @@
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BufferGeometry, Float32BufferAttribute, CanvasTexture, Color, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, ShaderMaterial } from 'three';
 import { KEY_LAYOUT } from '../../input/keyboardLayout';
+import { KEY_PROFILE_CODES, type KeyProfile } from '../../input/keyboardCoverage';
 import type { KeyboardSnapshot } from '../../input/KeyboardAdapter';
 import { PALETTE } from '../materials';
 
@@ -61,12 +62,12 @@ export function createKeyboardKeys(parent: Group, flat = false) {
   const matrix = new Matrix4(); const color = new Color();
   const dial = parent.getObjectByName('keyboard.dial');
   let signature = '';
-  function update(snapshot: KeyboardSnapshot, guide = false): void {
-    const next = String(guide) + [...snapshot.held.keys()].join(',') + ':' + [...snapshot.tested].join(',');
-    if (signature === next) return; signature = next;
-    const suggested = guide ? KEY_LAYOUT.find(key => !snapshot.tested.has(key.code)) : undefined;
-    const count = KEY_LAYOUT.filter(key => snapshot.tested.has(key.code)).length;
-    if (dial) dial.rotation.z = (0.5 - count / KEY_LAYOUT.length) * Math.PI * 1.5;
+  function update(snapshot: KeyboardSnapshot, nextCode: string | null = null, profile: KeyProfile = 'Full size'): boolean {
+    const next = profile + ':' + nextCode + ':' + [...snapshot.held.keys()].join(',') + ':' + [...snapshot.tested].join(',');
+    if (signature === next) return false;
+    signature = next;
+    const target = KEY_PROFILE_CODES[profile];
+    let count = 0;
     KEY_LAYOUT.forEach((key, index) => {
       const held = snapshot.held.has(key.code);
       const z = 1.5 + key.y / 14.5 * 0.5 + (held ? .22 : .45);
@@ -75,16 +76,21 @@ export function createKeyboardKeys(parent: Group, flat = false) {
       matrix.makeScale(key.width * .96, key.depth * .96, 0.32); matrix.setPosition(key.x, key.y, z + .29);
       caps.setMatrixAt(index, matrix);
       const modifier = /^(Shift|Control|Alt|Meta|Tab|CapsLock|Backspace)/.test(key.code);
-      caps.setColorAt(index, color.set(modifier ? PALETTE.keycap : PALETTE.paper));
       const tested = snapshot.tested.has(key.code);
-      const marked = held || tested || key === suggested;
+      const marked = held || tested || key.code === nextCode;
+      const included = target.has(key.code);
+      if (included && tested) count++;
+      const muted = !included && !marked;
+      caps.setColorAt(index, color.set(muted ? PALETTE.sideLight : modifier ? PALETTE.keycap : PALETTE.paper));
       matrix.makeScale(marked ? key.width * .96 : 0, marked ? key.depth * .96 : 0, 1);
       matrix.setPosition(key.x, key.y, z + .457);
       stateFaces.setMatrixAt(index, matrix); stateFaces.setColorAt(index, color.set(held ? PALETTE.ink : tested ? PALETTE.tested : 0xffc342));
       matrix.makeScale(Math.min(2, key.width), 1.45, 1); matrix.setPosition(key.x, key.y, z + .47);
-      legends.setMatrixAt(index, matrix); legends.setColorAt(index, color.set(held ? PALETTE.paper : PALETTE.ink));
+      legends.setMatrixAt(index, matrix); legends.setColorAt(index, color.set(muted ? PALETTE.sideDeep : held ? PALETTE.paper : PALETTE.ink));
     });
+    if (dial) dial.rotation.z = (0.5 - count / target.size) * Math.PI * 1.5;
     for (const mesh of [caps, outlines, stateFaces, legends]) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.computeBoundingSphere(); }
+    return true;
   }
   update({ held: new Map(), tested: new Set(), last: null, holdMs: null, repeatMs: null });
   return { group, update, inspect() {

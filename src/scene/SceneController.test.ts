@@ -5,6 +5,9 @@ import { DEVICE_IDS } from '../app/state';
 import { SceneController } from './SceneController';
 import { KEY_LAYOUT } from '../input/keyboardLayout';
 import { PALETTE } from './materials';
+import { loadGeometry } from './geometryAsset';
+
+await loadGeometry();
 
 const { renderFrame } = vi.hoisted(() => ({ renderFrame: vi.fn() }));
 vi.mock('three', async (importOriginal) => {
@@ -21,7 +24,7 @@ function fixture(reduced = false, hash = '') {
   vi.stubGlobal('window', { location: { hash, search: '' } });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ fillText, clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
     moveTo() {}, lineTo() {}, bezierCurveTo() {}, createLinearGradient: () => ({ addColorStop() {} }) }) }) });
-  const scene = new SceneController({} as HTMLCanvasElement, reduced); const store = new SceneStore();
+  const scene = new SceneController({} as HTMLCanvasElement, reduced, {} as WebGL2RenderingContext); const store = new SceneStore();
   const dispatch = store.dispatch.bind(store); store.subscribe((state) => scene.applyState(state, dispatch));
   scene.applyState(store.getState(), dispatch); scene.resize(1440, 900, 2);
   return { scene, store, dispatch, fillText };
@@ -308,7 +311,7 @@ describe('scene navigation integration', () => {
   });
   it('shows mouse presses and bounds wheel display without changing observations', () => {
     const {scene}=fixture();
-    const snapshot={buttons:5,clickMs:null,wheel:{x:0,y:10000,mode:0,angle:150},trail:[]};
+    const snapshot={buttons:5,wheel:{x:0,y:10000,mode:0,angle:150},trail:[]};
     scene.pointer(snapshot);
     const button=scene.workstation.mouseButtons[0]!;
     expect(button.mesh.material.color.getHex()).toBe(PALETTE.ink);
@@ -386,12 +389,17 @@ describe('scene navigation integration', () => {
     scene.dispose();
   });
   it('reattaches the persistent monitor texture after exit and keeps inspection fields untinted', () => {
-    const { scene, dispatch } = fixture(); const canvas = {} as HTMLCanvasElement;
+    const { scene, dispatch } = fixture(); const canvas = { width: 1024, height: 560 } as HTMLCanvasElement;
     scene.monitor(canvas); const texture = scene.workstation.screen.material.map;
     expect(scene.workstation.screenIdentity.visible).toBe(false);
     scene.resetMonitor(); expect(scene.workstation.screen.material.map).toBeNull();
     expect(scene.workstation.screenIdentity.visible).toBe(true);
     scene.monitor(canvas); expect(scene.workstation.screen.material.map).toBe(texture);
+    const release = vi.spyOn(texture!, 'dispose');
+    canvas.width = 350;
+    scene.monitor(canvas);
+    expect(release).toHaveBeenCalledOnce();
+    expect(scene.workstation.screen.material.map).not.toBe(texture);
     dispatch({ type: 'navigate', device: 'monitor' }); scene.update(0.7);
     expect(scene.workstation.screen.material.color.getHex()).toBe(0xffffff); scene.dispose();
   });
@@ -530,6 +538,27 @@ describe('scene navigation integration', () => {
     scene.dispose();
     expect(geometryDisposed).toHaveBeenCalledOnce(); expect(shadowDisposed).toHaveBeenCalledOnce();
     expect(backdropGeometryDisposed).toHaveBeenCalledOnce(); expect(backdropMaterialDisposed).toHaveBeenCalledOnce();
+  });
+
+  it('follows the supplied guide key and preserves observed keys outside the target', () => {
+    const { scene } = fixture();
+    const keyboard = scene.workstation.visuals.get('keyboard')!;
+    const faces = keyboard.getObjectByName('KeyStateFaces') as InstancedMesh;
+    const legends = keyboard.getObjectByName('KeyLegends') as InstancedMesh;
+    const index = (code: string) => KEY_LAYOUT.findIndex(key => key.code === code);
+    const color = new Color(), matrix = new Matrix4();
+    const snapshot = { held: new Map([['KeyA', 0]]), tested: new Set(['KeyA', 'KeyB']), last: 'KeyA', holdMs: 0, repeatMs: null };
+    scene.keyboard(snapshot, 'NumpadEnter', 'Numpad');
+    faces.getMatrixAt(index('NumpadEnter'), matrix); expect(matrix.elements[0]).toBeGreaterThan(0);
+    faces.getMatrixAt(index('NumLock'), matrix); expect(matrix.elements[0]).toBe(0);
+    faces.getColorAt(index('KeyA'), color); expect(color.getHex()).toBe(PALETTE.ink);
+    faces.getColorAt(index('KeyB'), color); expect(color.getHex()).toBe(PALETTE.tested);
+    legends.getColorAt(index('KeyC'), color); expect(color.getHex()).toBe(PALETTE.sideDeep);
+    scene.keyboard(snapshot, 'NumpadEnter', 'Full size');
+    legends.getColorAt(index('KeyC'), color); expect(color.getHex()).toBe(PALETTE.ink);
+    scene.keyboard(snapshot);
+    faces.getMatrixAt(index('NumpadEnter'), matrix); expect(matrix.elements[0]).toBe(0);
+    scene.dispose();
   });
 
   it('keeps keyboard deep-link arrival timing and state colors independent of lighting', () => {

@@ -23,5 +23,5 @@ export function createMotionDebug(scene: SceneController, inputs: DeviceInputMan
     observer = new PerformanceObserver((list) => list.getEntries().forEach((entry) => { if (entry.duration >= 50) { longTasks++; longest = Math.max(longest, entry.duration); } }));
     observer.observe({ type: 'longtask', buffered: true });
   } catch { observer = null; }
-  return { update(now: number) { if (now - previous > 200) { output.textContent = scene.telemetry(inputs.activeDevice) + `\nlong tasks ≥50 ms: ${observer ? `${longTasks} · max ${longest.toFixed(1)} ms` : 'unavailable'}`; previous = now; } }, dispose() { delete inspection.ioInspection; root.remove(); observer?.disconnect(); } };
+  return { update(now: number) { if (now - previous > 200) { output.textContent = scene.telemetry(inputs.activeDevice) + `\nlong tasks ≥50 ms  ${observer ? `${longTasks}   max ${longest.toFixed(1)} ms` : 'unavailable'}`; previous = now; } }, dispose() { delete inspection.ioInspection; root.remove(); observer?.disconnect(); } };
 }

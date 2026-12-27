@@ -11,6 +11,7 @@ function replaceRegion(html: string, name: string, content: string): string {
 }
 function renderPage(html: string, page: SeoPage, base: string): string {
   return replaceRegion(replaceRegion(html, 'metadata', renderMetadata(page)), 'guide', renderGuide(page, base))
+    .replace(/(<a class="overview-link"[^>]* href=")[^"]*"/, `$1${base}"`)
     .replace(/(<span id="view-label">)[^<]*(<\/span>)/, `$1${escapeHtml(page.device ? page.h1 : 'Workstation')}$2`);
 }
 

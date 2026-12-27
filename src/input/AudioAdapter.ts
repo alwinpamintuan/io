@@ -1,9 +1,11 @@
 import { normalizeCapabilityError } from '../app/capabilities';
 import type { CapabilityError } from '../app/capabilities';
 import { ObservableAdapter } from './adapter';
-import { sceneBalance, type HeadphoneScene, type TestSound } from './speakerSounds';
+import { ChannelCheck } from './ChannelCheck';
+import { sceneBalance, REFERENCE_TONE, type HeadphoneScene, type TestSound } from './speakerSounds';
 
 export type Playback = 'left' | 'right' | 'both' | 'pan' | 'scene';
+export type ReferenceResult = 'finished' | 'stopped' | 'muted' | 'error';
 type Clip = { sound: HeadphoneScene; buffer: AudioBuffer };
 export interface AudioSnapshot {
   output: boolean;
@@ -17,8 +19,14 @@ export interface AudioSnapshot {
 }
 
 export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
+  readonly check = new ChannelCheck(
+    side => this.playReference(side),
+    () => this.stopOutput(),
+    () => this.publish(),
+  );
   private active = false;
   private pending: AbortController | null = null;
+  private resolveReference: ((result: ReferenceResult) => void) | null = null;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private volumePercent = 50;
@@ -43,10 +51,12 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
     if (this.master && this.context) {
       this.master.gain.setTargetAtTime(this.volumePercent / 50, this.context.currentTime, 0.01);
     }
+    if (!this.volumePercent && this.resolveReference) this.cancelPlayback('muted');
   }
   enter(): void { this.active = true; this.error = null; }
   exit(): void {
     this.active = false;
+    this.check.cancel();
     this.stopOutput();
     this.buffers.clear();
     this.master?.disconnect();
@@ -66,15 +76,38 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
     return buffer;
   }
 
-  async play(channel: Playback, sound: TestSound): Promise<void> {
-    if (!this.active) return;
+  play(channel: Playback, sound: TestSound): Promise<void> {
+    return this.startPlayback(channel, sound);
+  }
+
+  playReference(side: 'left' | 'right'): Promise<ReferenceResult> {
+    return new Promise(resolve => {
+      void this.startPlayback(side, REFERENCE_TONE, resolve);
+    });
+  }
+
+  private endReference(result: ReferenceResult): void {
+    this.resolveReference?.(result);
+    this.resolveReference = null;
+  }
+
+  private async startPlayback(channel: Playback, sound: TestSound, reference?: (result: ReferenceResult) => void): Promise<void> {
+    if (!this.active) { reference?.('stopped'); return; }
     this.stopOutput();
-    if (!this.supported()) { this.error = 'unsupported'; this.publish(); return; }
+    if (reference && !this.volumePercent) { reference('muted'); return; }
+    if (!this.supported()) {
+      this.error = 'unsupported';
+      reference?.('error');
+      this.publish();
+      return;
+    }
+    this.resolveReference = reference ?? null;
     this.pending = new AbortController();
     const { signal } = this.pending;
     this.publish();
     let loadingClip = false;
     try {
+      if (signal.aborted) return;
       const context = this.context ??= new AudioContext();
       await context.resume();
       if (signal.aborted) return;
@@ -89,6 +122,7 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
       if (signal.aborted) return;
       this.pending = null;
       this.error = loadingClip ? 'clip' : normalizeCapabilityError(error);
+      this.endReference('error');
       this.publish();
     }
   }
@@ -160,8 +194,9 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
       source.onended = () => {
         if (this.playing?.source !== source) return;
         this.releaseSource();
-        if (this.looping) this.startCycle(context, channel, ready);
-        else this.publish();
+        if (this.resolveReference) this.endReference('finished');
+        else if (this.looping) return this.startCycle(context, channel, ready);
+        this.publish();
       };
       if ('buffer' in source) source.start(start, offset);
       else source.start(start);
@@ -170,6 +205,7 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
     } catch (error) {
       this.releaseSource();
       this.error = normalizeCapabilityError(error);
+      this.endReference('error');
       this.publish();
     }
   }
@@ -186,7 +222,10 @@ export class AudioAdapter extends ObservableAdapter<AudioSnapshot> {
     }
   }
 
-  stopOutput(): void {
+  stopOutput(): void { this.cancelPlayback('stopped'); }
+
+  private cancelPlayback(reason: 'stopped' | 'muted'): void {
+    this.endReference(reason);
     this.pending?.abort();
     this.pending = null;
     this.error = null;

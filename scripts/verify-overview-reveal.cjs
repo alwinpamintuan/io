@@ -37,7 +37,20 @@ const { launchBrowser } = require('./static-browser.cjs');
         throw Error(`No pointer target: ${id}`);
       }, id);
     const label = page.locator('.overview-label');
+    // All test viewports are at 1x and below the drawing buffer cap. Wait for
+    // the scene to use the new dimensions before projecting pointer targets.
+    const resize = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => {
+        const canvas = document.getElementById('scene');
+        return canvas.width === innerWidth && canvas.height === innerHeight;
+      });
+    };
+    const dockButton = id => page.locator(`nav button[data-device="${id}"]`);
     check('idle label hidden', await label.isHidden());
+    check('desktop dock identifies every device without hovering', await page.locator('nav button[data-device]').evaluateAll(
+      buttons => buttons.length === 7 && buttons.every(button => button.innerText.trim() && button.scrollWidth <= button.clientWidth)
+    ));
     const keyboard = await target('keyboard');
     const clip = await page.evaluate(() => {
       const { left, right, top, bottom } = ioInspection.scene.overviewBounds('keyboard');
@@ -50,7 +63,7 @@ const { launchBrowser } = require('./static-browser.cjs');
     check('hover visibly changes the keyboard itself', !(await page.screenshot({ clip })).equals(resting));
     const camera = await target('camera');
     await page.mouse.move(camera.x, camera.y);
-    check('one name follows the new device', await label.count() === 1 && await label.getAttribute('aria-label') === 'Test camera');
+    check('one name follows the new device', await label.count() === 1 && await label.getAttribute('aria-label') === 'Test webcam');
     await page.mouse.move(5, 5);
     await label.waitFor({ state: 'hidden' });
     check('leaving restores the original hardware', (await page.screenshot({ clip })).equals(resting));
@@ -61,7 +74,7 @@ const { launchBrowser } = require('./static-browser.cjs');
       await page.waitForTimeout(200);
       check(
         `${id}: correct annotation`,
-        (await label.getAttribute('aria-label')) === `Test ${id}`,
+        (await label.getAttribute('aria-label')) === await dockButton(id).getAttribute('aria-label'),
       );
       const b = await label.boundingBox();
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -78,10 +91,9 @@ const { launchBrowser } = require('./static-browser.cjs');
       [390, 640],
     ]) {
       await idle();
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(200);
+      await resize(width, height);
       for (const id of ['monitor', 'controller', 'mouse', 'camera', 'keyboard', 'audio', 'microphone']) {
-        const button = page.getByRole('button', { name: `Test ${id}`, exact: true });
+        const button = dockButton(id);
         await button.focus();
         await page.waitForTimeout(180);
         check(`${width}/${id}: focus reveals`, await label.isVisible());
@@ -107,7 +119,7 @@ const { launchBrowser } = require('./static-browser.cjs');
       await page.waitForFunction(() => ioInspection.inputs.activeDevice === 'microphone');
     }
     await idle();
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await resize(1440, 900);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const reducedTarget = await target('mouse');
     await page.mouse.move(reducedTarget.x, reducedTarget.y);
@@ -117,6 +129,25 @@ const { launchBrowser } = require('./static-browser.cjs');
     await page.waitForTimeout(200);
     await page.keyboard.press('Space');
     await page.waitForFunction(() => ioInspection.inputs.activeDevice === 'monitor');
+    for (const [width, height] of [[568, 320], [667, 375], [844, 390], [540, 480], [563, 540], [320, 568]]) {
+      await resize(width, height);
+      const obstruction = await page.evaluate(() => {
+        const screen = ioInspection.scene.screenBounds();
+        for (const control of document.querySelectorAll('.view-header, .view-results, .site-info summary, .instrument')) {
+          const box = control.getBoundingClientRect();
+          if (box.left < screen.right && box.right > screen.left && box.top < screen.bottom && box.bottom > screen.top)
+            return { control: control.className, box: box.toJSON(), screen };
+        }
+      });
+      check(`monitor preview clear at ${width}x${height} ${JSON.stringify(obstruction)}`, !obstruction);
+    }
+    await resize(568, 320);
+    await dockButton('controller').click();
+    await page.waitForFunction(() => ioInspection.inputs.activeDevice === 'controller');
+    check('shoulder diagram clears the controller in landscape', await page.evaluate(() =>
+      document.querySelector('.controller-shoulders').getBoundingClientRect().bottom <= ioInspection.scene.controllerBounds().top
+    ));
+    await resize(1440, 900);
     await idle();
     await page.goto(`${base}/?debugMotion&debugHide=camera,controller`);
     await page.waitForTimeout(300);

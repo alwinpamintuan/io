@@ -1,12 +1,7 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import type { GraphicSolid } from './primitives';
-export const LEGEND_STYLES = ['Neutral', 'Xbox', 'PlayStation'] as const;
-export type LegendStyle = (typeof LEGEND_STYLES)[number];
-export const CONTROLLER_LEGENDS: Record<LegendStyle, readonly string[]> = {
-  Neutral: ['0', '1', '2', '3', 'L1', 'R1', 'L2', 'R2', '−', '+', 'L', 'R', '↑', '↓', '←', '→', '○'],
-  Xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', '▱', '≡', 'LS', 'RS', '↑', '↓', '←', '→', '⌂'],
-  PlayStation: ['×', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', '−', '≡', 'L3', 'R3', '↑', '↓', '←', '→', '⌂'],
-};
+import { CONTROLLER_LEGENDS, type LegendStyle } from '../../app/controllerLegends';
+
 /** Legends are view state; indexes always retain the browser's standard mapping. */
 export function createControllerLegends(buttons: Map<number, GraphicSolid>) {
   const geometry = new PlaneGeometry(1, 1);

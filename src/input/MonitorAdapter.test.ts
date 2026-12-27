@@ -1,14 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MonitorAdapter } from './MonitorAdapter';
 
-// Browser verification exercises graphic controls; these tests isolate adapter behavior.
-vi.mock('../overlay/controls', () => ({ designButton: (b: HTMLButtonElement, label: string) => { b.textContent = label; b.ariaLabel = label; }, designChoice: () => {}, syncChoices: () => {} }));
-
 class ElementMock extends EventTarget {
   width = 0; height = 0; className = ''; ariaLabel = ''; tabIndex = -1; textContent = ''; value = ''; type = '';
   dataset: Record<string, string> = {}; children: ElementMock[] = []; parent: ElementMock | null = null;
   classList = { remove: vi.fn(), toggle: vi.fn() }; focus = vi.fn(); remove = vi.fn(); requestFullscreen = vi.fn().mockResolvedValue(undefined);
-  ctx = { fillRect: vi.fn(), strokeRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), arc: vi.fn(), imageSmoothingEnabled: true, createLinearGradient: () => ({ addColorStop: vi.fn() }) };
+  ctx = { fillText: vi.fn(), fillRect: vi.fn(), strokeRect: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), stroke: vi.fn(), arc: vi.fn(), imageSmoothingEnabled: true, createLinearGradient: () => ({ addColorStop: vi.fn() }) };
   constructor(readonly tag = '') { super(); }
   append(...children: ElementMock[]) { this.children.push(...children); children.forEach(c => c.parent = this); }
   replaceChildren() { this.children = []; }
@@ -51,6 +48,47 @@ describe('monitor inspection', () => {
     adapter.setMode('motion'); surface.dispatchEvent(key('Space')); expect(adapter.snapshot().paused).toBe(true);
     const select = new ElementMock('select'); const event = key('ArrowRight'); Object.defineProperty(event, 'target', { value: select }); surface.dispatchEvent(event); expect(event.defaultPrevented).toBe(false); expect(adapter.snapshot().mode).toBe('motion'); adapter.exit();
   });
+  it('keeps ordinary pauses in the estimate, clears stale readings, and resamples after a gap', () => {
+    const { adapter, browser } = fixture();
+    adapter.setMode('timing');
+    for (let now = 0; now <= 1200; now += 10) if (now <= 400 || now >= 480) adapter.poll(now);
+    expect(adapter.snapshot().repaint).toMatchObject({ hz: 100, ms: 10, slowFrames: 1, longestMs: 80 });
+    adapter.poll(1800);
+    expect(adapter.snapshot().repaint).toBeNull();
+    for (let now = 1820; now <= 3000; now += 20) adapter.poll(now);
+    expect(adapter.snapshot().repaint?.hz).toBe(50);
+    browser.dispatchEvent(new Event('resize'));
+    expect(adapter.snapshot().repaint).toBeNull();
+    adapter.exit();
+  });
+
+  it.each(['missing', 'disabled', 'no exit'])('keeps the pixel check inline when fullscreen is %s', async limitation => {
+    const { adapter, page } = fixture();
+    if (limitation === 'missing') Object.assign(adapter.wrapper, { requestFullscreen: undefined });
+    if (limitation === 'disabled') Object.assign(page, { fullscreenEnabled: false });
+    if (limitation === 'no exit') Object.assign(page, { exitFullscreen: undefined });
+    expect(adapter.canFullscreen).toBe(false);
+    expect(await adapter.startInspection()).toBe(false);
+    expect((page.querySelector('#app') as ElementMock).children).toHaveLength(0);
+    for (let i = 0; i < 5; i++) adapter.record('clear');
+    expect(adapter.snapshot().pixels).toMatchObject({ phase: 'complete', reviewed: 5 });
+    adapter.exit();
+  });
+
+  it('keeps a denied fullscreen inspection usable and ignores pattern shortcuts during review', async () => {
+    const { adapter, surface } = fixture();
+    (adapter.wrapper as unknown as ElementMock).requestFullscreen.mockRejectedValueOnce(new Error('denied'));
+    expect(await adapter.startInspection()).toBe(false);
+    expect(adapter.canFullscreen).toBe(true);
+    adapter.record('spot');
+    surface.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowRight' }));
+    expect(adapter.snapshot()).toMatchObject({ mode: 'black', pixels: { reviewed: 1, flagged: ['white'] } });
+    adapter.endInspection();
+    expect(adapter.snapshot().pixels.phase).toBe('partial');
+    adapter.exit();
+    expect(adapter.snapshot().pixels.phase).toBe('idle');
+  });
+
   it('rejects a late fullscreen completion after tester exit', async () => {
     const { adapter, page } = fixture(); let resolve!: () => void; const wrapper = adapter.wrapper as unknown as ElementMock;
     wrapper.requestFullscreen.mockImplementation(() => new Promise<void>(yes => { resolve = yes; }));

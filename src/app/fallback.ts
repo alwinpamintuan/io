@@ -1,11 +1,11 @@
 import { installGuidedCheck } from '../overlay/guidedCheck';
-import { DEVICE_IDS, SceneStore } from './state';
+import { SceneStore } from './state';
 import type { AppRouter } from './router';
 import { RenderLoop } from './renderLoop';
 import { DeviceInputManager } from '../input/DeviceInputManager';
 import type { DeviceScene } from '../input/DeviceInputManager';
 import { OverlayManager } from '../overlay/OverlayManager';
-import { designDeviceButton, updateDockSelection } from '../overlay/controls';
+import { installDeviceDock } from '../overlay/deviceDock';
 
 /** Semantic tester fallback uses the same adapters, permissions, clock and routes. */
 export function startFallback(original: HTMLCanvasElement, status: HTMLParagraphElement, router: AppRouter): () => void {
@@ -20,7 +20,13 @@ export function startFallback(original: HTMLCanvasElement, status: HTMLParagraph
   const scene: DeviceScene & { anchor(): { x: number; y: number; visible: boolean } } = {
     keyboard(value) { text([...value.held.keys()].join(' + ') || value.last || 'Press a key'); },
     pointer(value) { clear(); if (!ctx) return; ctx.strokeStyle = '#4778cd'; ctx.beginPath(); value.trail.forEach((point, i) => { if (i) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); }); ctx.stroke(); },
-    monitor(source) { pattern = source; clear(); ctx?.drawImage(source, canvas.width * 0.15, canvas.height * 0.2, canvas.width * 0.7, canvas.height * 0.5); },
+    monitor(source) {
+      pattern = source;
+      clear();
+      const scale = Math.min(canvas.width * 0.9 / source.width, canvas.height * 0.48 / source.height);
+      const width = source.width * scale, height = source.height * scale;
+      ctx?.drawImage(source, (canvas.width - width) / 2, canvas.height * 0.4 - height / 2, width, height);
+    },
     resetMonitor() { pattern = null; clear(); },
     camera() {}, controllerStyle() {},
     gamepad(value) { text(value ? value.id : 'Connect a controller and press a button'); },
@@ -34,30 +40,27 @@ export function startFallback(original: HTMLCanvasElement, status: HTMLParagraph
   };
   const overlay = new OverlayManager(app, scene); const inputs = new DeviceInputManager(canvas, scene, overlay);
   const store = new SceneStore();
-  const removeGuide = installGuidedCheck(store, router);
-  const nav = document.createElement('nav'); nav.className = 'fallback-navigation'; nav.ariaLabel = 'Peripheral tests';
-  DEVICE_IDS.forEach((id) => {
-    const button = document.createElement('button'); button.type = 'button'; designDeviceButton(button, id);
-    button.addEventListener('click', () => router.navigate(id)); nav.append(button);
-  }); app.append(nav);
+  const removeGuide = installGuidedCheck(store, router, inputs);
+  const dock = installDeviceDock(canvas, router);
   status.classList.remove('sr-only'); status.classList.add('compatibility-message');
   status.textContent = 'The 3D workstation is unavailable. Choose a device to use its accessible test surface.';
-  const loop = new RenderLoop(({ nowMs, deltaSeconds }) => {
-    inputs.poll(nowMs, deltaSeconds);
-    return store.getState().mode === 'focus';
+  const loop = new RenderLoop(({ nowMs }) => {
+    inputs.poll(nowMs);
+    return inputs.needsFrame;
   });
+  inputs.onActivity = loop.wake;
   const unsubscribeState = store.subscribe((state) => {
     if (state.mode === 'focus' && state.phase !== 'active') { store.dispatch({ type: 'transition-completed', revision: state.revision }); return; }
     inputs.setState(state); overlay.update(); loop.wake(); if (state.mode === 'overview') clear();
     app.dataset.view = state.mode === 'overview' ? 'overview' : state.device;
-    updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
+    dock.select(state.mode === 'focus' ? state.device : null);
   });
   const unsubscribeRoute = router.subscribe((device, page) => {
     inputs.setMonitorEntryMode(page.slug === 'refresh-rate-test' ? 'timing' : 'white');
     store.dispatch({ type: 'navigate', device });
   });
   const resize = (): void => {
-    const state = store.getState(); updateDockSelection(nav, state.mode === 'focus' ? state.device : null);
+    dock.layout();
     canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
     if (pattern) scene.monitor(pattern); else clear();
     overlay.update();
@@ -68,7 +71,7 @@ export function startFallback(original: HTMLCanvasElement, status: HTMLParagraph
   window.addEventListener('pagehide', pageHide); window.addEventListener('pageshow', pageShow);
   function dispose(): void {
     removeGuide();
-    loop.stop(); inputs.dispose(); overlay.dispose(); nav.remove(); video?.remove(); unsubscribeRoute(); unsubscribeState();
+    loop.stop(); inputs.dispose(); overlay.dispose(); dock.dispose(); video?.remove(); unsubscribeRoute(); unsubscribeState();
     app.classList.remove('fallback-mode');
     window.removeEventListener('resize', resize); window.removeEventListener('pagehide', pageHide); window.removeEventListener('pageshow', pageShow);
   }

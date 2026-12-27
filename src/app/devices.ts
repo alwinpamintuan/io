@@ -31,3 +31,7 @@ export const DEVICES = {
 
 export type DeviceId = keyof typeof DEVICES;
 export const DEVICE_IDS = Object.keys(DEVICES) as DeviceId[];
+
+export function deviceAction(id: DeviceId): string {
+  return 'Test ' + DEVICES[id].name.toLowerCase();
+}

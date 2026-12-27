@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e6e6eb" />
+    <link rel="stylesheet" href="/src/style.css" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23272d34' fill-rule='evenodd' d='M11 3h10a9 9 0 0 1 9 9v8a9 9 0 0 1-9 9H11a9 9 0 0 1-9-9v-8a9 9 0 0 1 9-9Zm3.8 4.8c-1-.4-1.9.1-2.3 1.1l-5.2 14c-.4 1 .1 1.9 1.1 2.3s1.9-.1 2.3-1.1l5.2-14c.4-1-.1-1.9-1.1-2.3ZM21 8.5a3.5 3.5 0 0 0-3.5 3.5v8a3.5 3.5 0 0 0 7 0v-8A3.5 3.5 0 0 0 21 8.5Z'/%3E%3C/svg%3E" />
     <!-- io:metadata:start --><!-- io:metadata:end -->
   </head>
@@ -12,7 +13,7 @@
       <canvas id="scene" role="img" aria-label="Interactive workstation illustration"></canvas>
       <header class="view-header">
       <span class="io-mark" role="img" aria-label="I/O">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
           <path fill-rule="evenodd" d="M11 3h10a9 9 0 0 1 9 9v8a9 9 0 0 1-9 9H11a9 9 0 0 1-9-9v-8a9 9 0 0 1 9-9Zm3.8 5.3c-.8-.3-1.5.1-1.8.9l-5.2 14c-.3.8.1 1.5.9 1.8s1.5-.1 1.8-.9l5.2-14c.3-.8-.1-1.5-.9-1.8ZM21 9a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0v-8a3 3 0 0 0-3-3Z" />
         </svg>
       </span>
@@ -20,10 +21,31 @@
       <a class="overview-link" data-io-route href="./" aria-label="Return to workstation overview">←</a>
       </header>
       <p id="status" class="sr-only" role="status" aria-live="polite"></p>
-      <p class="overview-hint">Choose a device. Hover or hold an icon for help.</p>
+      <p class="overview-hint"></p>
+      <p id="startup" role="status">
+        <span>Enable JavaScript to run the tests. Instructions are available in Info.</span>
+        <a href="" hidden>Reload page</a>
+      </p>
+      <!-- Keep recovery available even if the entry module never arrives. -->
+      <script>
+        {
+          const notice = document.getElementById('startup');
+          notice.firstElementChild.textContent = 'Loading workstation…';
+          setTimeout(() => {
+            if (!notice.isConnected) return;
+            notice.firstElementChild.textContent = 'Still loading. Check your connection or reload the page.';
+            notice.lastElementChild.hidden = false;
+          }, 10000);
+        }
+      </script>
+      <dialog id="graphics-recovery" aria-labelledby="graphics-title" aria-describedby="graphics-help">
+        <h2 id="graphics-title">3D view interrupted</h2>
+        <p id="graphics-help">Tests are paused while the graphics connection recovers. Restarting in 2D clears this session’s results.</p>
+        <button type="button">Restart in 2D</button>
+      </dialog>
       <details class="site-info">
         <summary>Info</summary>
-        <section class="test-guide" aria-labelledby="test-guide-title"><!-- io:guide:start --><!-- io:guide:end --></section>
+        <section class="test-guide" tabindex="0" aria-labelledby="test-guide-title"><!-- io:guide:start --><!-- io:guide:end --></section>
       </details>
     </main>
     <script type="module" src="/src/main.ts"></script>

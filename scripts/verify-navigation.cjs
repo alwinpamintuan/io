@@ -8,6 +8,66 @@ const routes = [
 ];
 const ready = (page, device) => page.waitForFunction(device => document.querySelector('#status').textContent === (device ? device + ' ready.' : 'Choose a device to test.'), device);
 
+async function verifyGuidedReview(page) {
+  const button = name => page.getByRole('button', { name, exact: true });
+  const summary = page.getByRole('dialog', { name: 'Check summary' });
+  const row = name => summary.getByRole('listitem').filter({ has: button('Retest ' + name) });
+  await button('Start guided check').click();
+  await ready(page, 'keyboard');
+  await button('Checked').click();
+  await ready(page, 'mouse');
+  await page.locator('#scene').click({ position: { x: 500, y: 300 } });
+  await button('Problem').click();
+  await ready(page, 'monitor');
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 568, height: 320 });
+  const steps = await page.locator('.check-steps').boundingBox();
+  const dock = await page.getByRole('navigation', { name: 'Peripheral tests' }).boundingBox();
+  const panel = await page.locator('.instrument').boundingBox();
+  assert.ok(steps.x >= dock.x + dock.width && steps.x + steps.width <= 568 &&
+    steps.y >= panel.y + panel.height && steps.y + steps.height <= 320,
+    'Landscape guided actions clear the test panel and dock ' + JSON.stringify({ steps, dock, panel }));
+  await page.setViewportSize(desktop);
+  // Revisiting the tester clears its display, but must not discard the last guided observation.
+  await button('Test mouse').click();
+  await ready(page, 'mouse');
+  await button('End').click();
+  await ready(page, null);
+
+  // A choice and a browser observation are independent, even with coverage from an earlier run.
+  assert.equal(await row('Keyboard').locator('dd').textContent(), 'Checked');
+  assert.match(await row('Keyboard').locator('p').textContent(), /No key presses/);
+  assert.equal(await row('Mouse').locator('dd').textContent(), 'Problem');
+  assert.match(await row('Mouse').locator('p').textContent(), /1 button press/);
+  assert.equal(await row('Monitor').locator('dd').textContent(), 'Unreviewed');
+  assert.match(await row('Monitor').locator('p').textContent(), /pattern.*displayed/);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await summary.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight <= innerHeight));
+  await button('Retest Mouse').click();
+  await ready(page, 'mouse');
+  await button('Skip').click();
+  await ready(page, null);
+  assert.equal(await row('Mouse').locator('dd').textContent(), 'Skipped');
+  assert.match(await row('Mouse').locator('p').textContent(), /No button presses/);
+  assert.equal(await row('Keyboard').locator('dd').textContent(), 'Checked');
+
+  await button('Retest Controller').click();
+  await ready(page, 'controller');
+  assert.ok(await page.locator('.check-steps').evaluate(steps => {
+    const bounds = steps.getBoundingClientRect();
+    return bounds.left >= document.querySelector('.view-header').getBoundingClientRect().right &&
+      bounds.right <= document.querySelector('.site-info').getBoundingClientRect().left;
+  }), 'Compact check controls leave Home and Info accessible');
+  await button('End').click();
+  await ready(page, null);
+  await page.goBack();
+  await ready(page, 'controller');
+  assert.equal(await summary.isVisible(), false, 'History dismisses the checklist');
+  assert.equal(await page.locator('.check-steps').isVisible(), false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 (async () => {
   const server = await startStaticServer(); let browser;
   try {
@@ -48,8 +108,10 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     }
     await ready(page, null);
     assert.deepEqual(await page.locator('dialog dd').allTextContents(), devices.map(id => id === 'keyboard' ? 'Checked' : 'Skipped'));
+    assert.match(await page.locator('dialog li p').first().textContent(), /1 distinct key/);
     assert.equal(await page.evaluate(() => window.captureRequests), 0);
     await page.getByRole('button', { name: 'Done' }).click();
+    await verifyGuidedReview(page);
     await page.goto(server.url + '/io/keyboard-test/'); await ready(page, 'keyboard');
     await page.evaluate(() => { window.originalCanvas = document.querySelector('#scene'); window.sessionToken = 'same app'; });
     await page.keyboard.press('a');
@@ -85,6 +147,14 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     assert.equal(await fallback.locator('.pattern-options button[data-value="timing"]').getAttribute('aria-pressed'), 'true');
     await fallback.locator('.overview-link').click();
     assert.ok(fallback.url().endsWith('/io/'));
+    await fallback.setViewportSize({ width: 390, height: 844 });
+    await fallback.getByRole('button', { name: 'Start guided check' }).click();
+    assert.equal(await fallback.locator('.compatibility-message').isVisible(), false);
+    await fallback.getByRole('button', { name: 'End', exact: true }).click();
+    await fallback.getByRole('dialog', { name: 'Check summary' }).waitFor();
+    await fallback.keyboard.press('Escape');
+    assert.equal(await fallback.locator('.check-summary').isVisible(), false);
+    assert.equal(await fallback.locator('.compatibility-message').isVisible(), true);
     await fallback.close();
     await page.goto(server.url + '/io/keyboard-test/?utm_source=search'); await ready(page, 'keyboard');
     await page.evaluate(() => { window.sessionToken = 'query session'; });
@@ -100,6 +170,6 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     await page.goto(server.url + '/refresh-rate-test/'); await ready(page, 'monitor');
     await page.locator('.overview-link').click(); await ready(page, null); assert.equal(page.url(), server.url + '/');
     assert.deepEqual(errors, []);
-    console.log('Navigation browser checks passed: direct tester entry, history, legacy links, session continuity, query preservation, timing mode, mobile Info, permissions and WebGL fallback.');
+    console.log('Navigation browser checks passed: direct tester entry, guided evidence and retests, history, legacy links, session continuity, query preservation, timing mode, mobile Info, permissions and WebGL fallback.');
   } finally { if (browser) await browser.close(); await server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

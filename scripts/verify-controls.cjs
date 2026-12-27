@@ -31,7 +31,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const home = page.getByRole('link', { name: 'Return to workstation overview', exact: true });
     assert.ok(await home.isVisible()); assert.equal(await home.getAttribute('aria-current'), 'page');
     const dock = page.getByRole('navigation', { name: 'Peripheral tests' });
-    for (const device of ['keyboard', 'mouse', 'monitor', 'camera', 'controller', 'audio', 'microphone']) {
+    for (const device of ['keyboard', 'mouse', 'monitor', 'webcam', 'controller', 'speakers', 'microphone']) {
       const button = dock.getByRole('button', { name: `Test ${device}`, exact: true });
       assert.ok(await button.isVisible());
       await button.focus(); await page.getByRole('tooltip').waitFor({ state: 'visible' });
@@ -42,7 +42,7 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     const selected = await dock.getByRole('button', { name: 'Test keyboard', exact: true }).boundingBox();
     const indicator = await dock.locator('.dock-selection').boundingBox();
     assert.ok(Math.abs(selected.x - indicator.x) < 1 && Math.abs(selected.width - indicator.width) < 1);
-    await page.getByRole('button', { name: 'Highlight the next untested key' }).click();
+    await page.getByRole('button', { name: 'Highlight next key' }).click();
     await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('Next   Escape'));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('.measurements').textContent.includes('Next   F1'));
@@ -89,7 +89,19 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     assert.equal(await page.locator('.pattern-rail').evaluate(rail => rail.getAnimations({ subtree: true }).length), 0, 'Reduced motion keeps picker and trigger static');
     const menu = await page.locator('.pattern-options').boundingBox();
     assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.y >= 0 && menu.y + menu.height <= 844);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.waitForFunction(() => {
+      const list = document.querySelector('.pattern-options').getBoundingClientRect();
+      const option = document.activeElement.getBoundingClientRect();
+      return document.activeElement.dataset.value === 'timing' && list.top >= 0 && option.top >= list.top && option.bottom <= list.bottom;
+    });
     await page.keyboard.press('Escape'); assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+    await page.mouse.move(300, 100);
+    await picker.hover();
+    await page.getByRole('tooltip').waitFor();
+    await page.mouse.move(300, 100);
+    assert.equal(await page.getByRole('tooltip').isVisible(), false, 'Pointer help ends on exit even when the picker retains focus');
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
       const pad = {
@@ -150,6 +162,15 @@ const ready = (page, device) => page.waitForFunction(device => document.querySel
     mobile.on('pageerror', error => errors.push(error.message));
     await mobile.goto(server.url); await ready(mobile, null);
     const microphone = mobile.getByRole('button', { name: 'Test microphone', exact: true });
+    await microphone.hover();
+    await mobile.getByRole('tooltip').waitFor();
+    assert.equal(await mobile.getByRole('tooltip').textContent(), await microphone.getAttribute('data-tooltip'),
+      'The labeled overview button offers a test description on hover');
+    await mobile.mouse.move(100, 300);
+    await microphone.dispatchEvent('pointerdown', { pointerType: 'touch' });
+    await mobile.getByRole('tooltip').waitFor();
+    await microphone.dispatchEvent('pointercancel', { pointerType: 'touch' });
+    assert.equal(await mobile.getByRole('tooltip').isVisible(), false, 'A cancelled hold dismisses help');
     await microphone.dispatchEvent('pointerdown', { pointerType: 'touch' });
     await mobile.getByRole('tooltip').waitFor({ state: 'visible' });
     await microphone.dispatchEvent('pointerup', { pointerType: 'touch' }); await microphone.dispatchEvent('click');

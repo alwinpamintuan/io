@@ -1,5 +1,5 @@
 import type { DeviceId, SceneState } from '../app/state';
-import { DEVICES, DEVICE_IDS } from '../app/devices';
+import { deviceAction, DEVICES, DEVICE_IDS } from '../app/devices';
 import type { SceneController } from '../scene/SceneController';
 import { icon } from './icons';
 
@@ -47,7 +47,7 @@ export class OverviewField {
     this.label.inert = false;
     this.label.toggleAttribute('data-pointer', pointerX !== undefined);
     this.caption.textContent = DEVICES[id].name;
-    this.label.ariaLabel = 'Test ' + id;
+    this.label.ariaLabel = deviceAction(id);
     this.update();
   }
 

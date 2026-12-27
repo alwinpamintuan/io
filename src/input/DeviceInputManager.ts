@@ -1,5 +1,9 @@
+import { installMonitorTest } from '../overlay/monitorTest';
+import { installCameraTest } from '../overlay/cameraTest';
+import { installMouseTest } from '../overlay/mouseTest';
+import { installMicrophoneTest } from '../overlay/microphoneTest';
 import { DEVICES } from '../app/devices';
-import { KEY_LAYOUT } from './keyboardLayout';
+import { installKeyboardTest } from '../overlay/keyboardTest';
 import type { DeviceId, SceneState } from '../app/state';
 import type { SceneController } from '../scene/SceneController';
 import type { OverlayManager } from '../overlay/OverlayManager';
@@ -7,29 +11,17 @@ import { KeyboardAdapter } from './KeyboardAdapter';
 import { PointerAdapter } from './PointerAdapter';
 import { MonitorAdapter } from './MonitorAdapter';
 import type { MonitorMode } from './MonitorAdapter';
-import { CameraAdapter } from './CameraAdapter';
+import { CameraAdapter, type CameraSnapshot } from './CameraAdapter';
 import { GamepadAdapter } from './GamepadAdapter';
 import { AudioAdapter } from './AudioAdapter';
-import { SCENES, TONES, type TestSound } from './speakerSounds';
+import { installSpeakerTest } from '../overlay/speakerTest';
 import type { Playback } from './AudioAdapter';
 import { MicrophoneAdapter } from './MicrophoneAdapter';
 import type { MediaInputs } from './MediaInputs';
-import { designChoice, syncChoices } from '../overlay/controls';
-import { icon } from '../overlay/icons';
-import { LEGEND_STYLES } from '../scene/devices/controllerLegends';
-import type { LegendStyle } from '../scene/devices/controllerLegends';
-import { ERROR_TEXT } from './MediaCapture';
-import type { CaptureState } from './MediaCapture';
+import { syncChoices } from '../overlay/controls';
+import { installControllerTest } from '../overlay/controllerTest';
+import { mediaLimitation } from '../overlay/deviceReport';
 
-function captureText(state: CaptureState, idle: string): string {
-  return state === 'idle'
-    ? idle
-    : state === 'requesting'
-      ? 'Waiting for permission…'
-      : state === 'live'
-        ? ''
-        : ERROR_TEXT[state];
-}
 export type DeviceScene = Pick<
   SceneController,
   | 'keyboard'
@@ -46,6 +38,7 @@ export type DeviceScene = Pick<
 
 /** All testers share the application's frame clock and one focus-scoped lifecycle. */
 export class DeviceInputManager {
+  private readonly overviewLabel: string | null;
   readonly keyboard: KeyboardAdapter;
   readonly mouse: PointerAdapter;
   readonly monitor = new MonitorAdapter();
@@ -54,72 +47,103 @@ export class DeviceInputManager {
   readonly audio = new AudioAdapter();
   readonly microphone = new MicrophoneAdapter();
   private mediaSelect: HTMLSelectElement | null = null;
+  private mediaSources: MediaInputs['inputs'] | null = null;
+  private metricsPending = false;
+  private audioPlaying = false;
   private active: DeviceId | null = null;
   private monitorEntryMode: MonitorMode = 'white';
   private presented: DeviceId | null = null;
   private lastMetrics = 0;
-  private guideKeys = false;
-  private sound: TestSound = SCENES[0];
-  private audioStop: HTMLButtonElement | null = null;
+  private keyboardTest: ReturnType<typeof installKeyboardTest> | null = null;
+  private mouseTest: ReturnType<typeof installMouseTest> | null = null;
+  private speakerTest: ReturnType<typeof installSpeakerTest> | null = null;
+  onActivity?: () => void;
+
+  // Both renderers can sleep between input events. Keep the clock alive for
+  // continuous measurements, transient feedback and the next throttled reading.
+  get needsFrame(): boolean {
+    switch (this.active) {
+      case 'keyboard': return !!this.keyboardTest?.timingHold;
+      case 'mouse': return this.metricsPending || this.mouse.hasTrail || !!this.mouseTest?.sampling;
+      case 'controller': return !this.controller.error || this.metricsPending;
+      case 'monitor': return this.monitor.needsFrame;
+      case 'microphone': return this.metricsPending || this.microphone.sampling;
+      case 'camera': return this.metricsPending || this.camera.comparison.phase === 'running';
+      case 'audio': return this.audioPlaying && this.audio.check.current.phase === 'idle';
+      default: return false;
+    }
+  }
+  private requestMetrics(): void {
+    this.metricsPending = true;
+    this.onActivity?.();
+  }
+  private readonly keyboardFocus = () => this.keyboardTest?.tick(performance.now());
+  get canPlaySpeaker(): boolean {
+    return this.active === 'audio' && !!this.speakerTest?.interactive;
+  }
   playChannel(channel: Playback): void {
-    if (this.active === 'audio') void this.audio.play(channel, this.sound);
+    if (this.canPlaySpeaker) this.speakerTest?.playChannel(channel);
   }
   private pointerPending = false;
   private lastButtons = 0;
-  private lastAnnouncement = 0;
   private state: SceneState | null = null;
+  private suspended = false;
   private stopSubscriptions: (() => void)[];
-  private legendStyle: LegendStyle = 'Neutral';
-  private legendSelect: HTMLSelectElement | null = null;
-  private controllerSelect: HTMLSelectElement | null = null;
-  private hapticButton: HTMLButtonElement | null = null;
-  private cameraStart: HTMLButtonElement | null = null;
-  private microphoneStart: HTMLButtonElement | null = null;
-  private cameraStop: HTMLButtonElement | null = null;
-  private microphoneStop: HTMLButtonElement | null = null;
-  private fullscreenError: string | null = null;
+  private updateTest: ((now: number, changed: boolean) => void) | null = null;
+  private updateMonitor: ReturnType<typeof installMonitorTest> | null = null;
+  private updateCamera: ((value: CameraSnapshot) => void) | null = null;
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly scene: DeviceScene,
     private readonly overlay: OverlayManager,
   ) {
+    this.overviewLabel = canvas.ariaLabel;
     this.keyboard = new KeyboardAdapter(window, canvas);
     this.mouse = new PointerAdapter(canvas);
     this.stopSubscriptions = [
-      this.keyboard.subscribe((value) => scene.keyboard(value, this.guideKeys)),
+      this.keyboard.subscribe((value) => {
+        if (this.keyboardTest) this.keyboardTest.update(value);
+        else scene.keyboard(value);
+        if (this.keyboardTest?.timingHold) this.onActivity?.();
+      }),
       this.mouse.subscribe((value) => {
+        this.requestMetrics();
         // Preserve input sampling, but project the entire movement trail at most once per frame.
         this.pointerPending = value.trail.length > 0 && this.lastButtons === value.buttons;
-        if (value.buttons !== this.lastButtons) overlay.mouseButtons(value.buttons);
+        if (value.buttons !== this.lastButtons) overlay.mouseButtons(value.buttons, this.mouse.diagnostics().counts);
         this.lastButtons = value.buttons;
         if (!this.pointerPending) scene.pointer(value);
       }),
-      this.monitor.subscribe((value) => scene.monitor(value.canvas)),
+      this.monitor.subscribe((value) => {
+        if (!this.monitor.expanded) scene.monitor(value.canvas);
+        if (this.active === 'monitor') this.updateMonitor?.(value);
+        if (this.monitor.needsFrame) this.onActivity?.();
+      }),
       this.camera.subscribe((value) => {
+        this.requestMetrics();
         scene.camera(value);
         overlay.camera(value);
+        if (this.active === 'camera') this.updateCamera?.(value);
       }),
       this.controller.subscribe((value) => {
+        this.requestMetrics();
         scene.gamepad(value);
         overlay.gamepad(value);
-        const unknownMapping = value?.standard === false;
-        if (this.legendSelect && this.legendSelect.hidden !== unknownMapping) {
-          this.legendSelect.hidden = unknownMapping;
-          syncChoices(overlay.controls);
-        }
       }),
       this.audio.subscribe((value) => {
-        if (this.audioStop) {
-          this.audioStop.disabled = !value.loading && !value.output;
-          overlay.controls.querySelectorAll<HTMLButtonElement>('[data-channel]').forEach((button) => {
-            button.classList.toggle('playing', value.output && button.dataset.channel === value.channel);
-          });
-        }
+        this.audioPlaying = value.output;
+        if (value.output) this.onActivity?.();
+        if (this.active === 'audio') this.speakerTest?.update(value);
         if (!value.output) scene.audio(value, performance.now());
       }),
-      this.microphone.subscribe((value) => scene.microphone(value)),
+      this.microphone.subscribe((value) => {
+        this.requestMetrics();
+        scene.microphone(value);
+      }),
     ];
     document.addEventListener('visibilitychange', this.visibility);
+    canvas.addEventListener('focus', this.keyboardFocus);
+    canvas.addEventListener('blur', this.keyboardFocus);
     window.addEventListener('blur', this.blur);
   }
   get activeDevice(): DeviceId | null {
@@ -132,234 +156,116 @@ export class DeviceInputManager {
   }
   setState(state: SceneState): void {
     this.state = state;
-    const next = !document.hidden && state.mode === 'focus' && state.phase === 'active' ? state.device : null;
-    const presentation = !document.hidden && state.mode === 'focus' && state.phase !== 'exiting' ? state.device : null;
+    if (this.suspended || document.hidden) return;
+    const next = state.mode === 'focus' && state.phase === 'active' ? state.device : null;
+    const presentation = state.mode === 'focus' && state.phase !== 'exiting' ? state.device : null;
     if (next !== this.active) {
       if (this.active) this.stopActive();
       this.active = next;
+      this.canvas.ariaLabel = next ? DEVICES[next].name + ' test surface' : this.overviewLabel;
+      this.canvas.ariaDescription = next ? DEVICES[next].prompt + '. Press Tab to reach the controls.' : null;
       if (next) {
         this.canvas.tabIndex = -1;
-        this.focusSurface();
+        // Opening Info during a transition takes precedence over automatic focus.
+        if (!document.querySelector('.site-info[open]')) this.focusSurface();
         if (next === 'monitor') {
-          this.monitor.enter(this.canvas);
-          this.monitor.setMode(this.monitorEntryMode);
+          this.monitor.enter(this.canvas, this.monitorEntryMode, this.overlay.root);
         } else this[next].enter();
       }
     }
     this.overlay.state(state);
+    this.metricsPending = true;
     if (presentation !== this.presented) {
       this.presented = presentation;
       if (presentation) this.prepareControls(presentation);
     }
   }
   private prepareControls(next: DeviceId): void {
+    const limitation = mediaLimitation(next, this);
+    if (limitation) {
+      this.overlay.metrics.textContent = limitation.observation;
+      this.overlay.setMessage(limitation.advice, true);
+      return;
+    }
     this.overlay.metrics.textContent = DEVICES[next].prompt;
     if (next === 'keyboard') {
-      const guide = this.overlay.button(
-        'Next key',
-        () => {
-          this.guideKeys = !this.guideKeys;
-          guide.setAttribute('aria-pressed', String(this.guideKeys));
-          this.scene.keyboard(this.keyboard.snapshot(), this.guideKeys);
-          this.focusSurface();
-        },
-        'Highlight the next untested key',
-      );
-      guide.setAttribute('aria-pressed', 'false');
-      this.overlay.button(
-        'Reset',
-        () => {
-          this.keyboard.reset();
-          this.focusSurface();
-        },
-        'Reset keyboard test',
-      );
+      this.keyboardTest = installKeyboardTest(this.overlay, this.keyboard, this.scene, this.canvas);
     } else if (next === 'mouse') {
-      this.overlay.mouseButtons(0, true);
-      this.overlay.button(
-        'Reset',
-        () => {
-          this.overlay.mouseButtons(0, true);
-          this.mouse.reset();
-          this.focusSurface();
-        },
-        'Reset mouse test',
-      );
+      this.overlay.mouseButtons(0, this.mouse.diagnostics().counts);
+      this.mouseTest = installMouseTest(this.overlay, this.mouse, () => this.focusSurface());
     } else if (next === 'monitor') {
-      this.monitor.addControls(this.overlay.controls);
-      this.overlay.button('Fullscreen', () => {
-        this.fullscreenError = null;
-        void this.monitor.fullscreen().then((ok) => {
-          if (this.active === 'monitor')
-            this.fullscreenError = ok ? null : 'Fullscreen is unavailable in this browser.';
-        });
-      });
+      this.updateMonitor = installMonitorTest(this.overlay, this.monitor);
     } else if (next === 'camera') {
-      this.mediaSelect = this.mediaInput((id) => {
-        void this.camera.select(id);
-      });
-      const mirror = this.overlay.button('Mirror', () => {
-        const enabled = mirror.getAttribute('aria-pressed') !== 'true';
-        mirror.setAttribute('aria-pressed', String(enabled));
-        this.overlay.setMirror(enabled);
-      });
-      mirror.setAttribute('aria-pressed', 'false');
-      this.overlay.camera(this.camera.snapshot());
-      this.cameraStart = this.overlay.button('Start camera', () => {
-        void this.camera.start();
-      });
-      this.cameraStop = this.overlay.button('Stop', () => this.camera.stop(), 'Stop camera');
-      this.cameraStop.disabled = true;
+      this.mediaSelect = this.mediaInput('Camera input', this.camera);
+      this.updateCamera = installCameraTest(this.overlay, this.camera);
     } else if (next === 'controller') {
-      const legends = this.select('Controller legend style', LEGEND_STYLES);
-      this.legendSelect = legends;
-      legends.value = this.legendStyle;
-      legends.addEventListener('change', () => {
-        this.legendStyle = legends.value as LegendStyle;
-        this.scene.controllerStyle(this.legendStyle);
-        this.overlay.controllerDiagram.setStyle(this.legendStyle);
-      });
-      this.controllerSelect = this.select('Connected controller', []);
-      this.controllerSelect.hidden = true;
-      this.controllerSelect.addEventListener('change', () =>
-        this.controller.select(Number(this.controllerSelect!.value)),
+      this.updateTest = installControllerTest(
+        this.overlay, this.controller, style => this.scene.controllerStyle(style),
       );
-      this.hapticButton = this.overlay.button(
-        'Haptics',
-        () => {
-          void this.controller.vibrate().then((ok) => {
-            if (this.active === 'controller')
-              this.overlay.announce(ok ? 'Haptic pulse sent.' : 'Haptics are unavailable for this controller.');
-          });
-        },
-        'Send a brief haptic pulse',
-      );
-      this.hapticButton.hidden = true;
     } else if (next === 'audio') {
-      const sounds = [...SCENES, ...TONES];
-      const sound = this.select('Test sound', [
-        { label: 'Headphone scenes', options: SCENES.map(item => item.name) },
-        { label: 'Reference tones', options: TONES.map(item => item.name) },
-      ]);
-      sound.value = this.sound.name;
-      const play = this.overlay.button('Play 3D', () => this.playChannel('scene'), 'Play 3D scene with headphones');
-      play.dataset.channel = 'scene';
-      play.hidden = 'frequency' in this.sound;
-      sound.addEventListener('change', () => {
-        this.audio.stopOutput();
-        this.sound = sounds[sound.selectedIndex]!;
-        play.hidden = 'frequency' in this.sound;
-      });
-      for (const channel of ['left', 'right', 'both', 'pan'] as const) {
-        const name = channel === 'pan' ? 'Pan from left to right and back'
-          : channel === 'both' ? 'Play both channels' : `Play ${channel} channel`;
-        this.overlay.button(channel, () => this.playChannel(channel), name).dataset.channel = channel;
-      }
-      this.audioStop = this.overlay.button('Stop', () => this.audio.stopOutput(), 'Stop playback');
-      this.audioStop.disabled = true;
-      const volume = document.createElement('label');
-      volume.className = 'speaker-volume';
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.ariaLabel = 'Test volume';
-      slider.value = String(this.audio.volume);
-      const percent = document.createElement('span');
-      const updateVolume = () => {
-        this.audio.setVolume(slider.valueAsNumber);
-        percent.textContent = this.audio.volume + '%';
-        slider.ariaValueText = percent.textContent;
-      };
-      updateVolume();
-      slider.addEventListener('input', updateVolume);
-      volume.append(icon('volume-2'), slider, percent);
-      this.overlay.controls.append(volume);
-      const loop = this.overlay.button('Loop', () => {
-        this.audio.looping = !this.audio.looping;
-        loop.ariaPressed = String(this.audio.looping);
-      }, 'Loop playback');
-      loop.classList.add('speaker-loop');
-      loop.ariaPressed = String(this.audio.looping);
+      this.speakerTest = installSpeakerTest(this.overlay, this.audio, 'speakerChannel' in this.scene);
     } else if (next === 'microphone') {
-      this.mediaSelect = this.mediaInput((id) => {
-        void this.microphone.select(id);
-      });
-      this.microphoneStart = this.overlay.button('Start microphone', () => {
-        void this.microphone.start();
-      });
-      this.microphoneStop = this.overlay.button('Stop', () => this.microphone.stop(), 'Stop microphone');
-      this.microphoneStop.disabled = true;
+      this.mediaSelect = this.mediaInput('Microphone input', this.microphone);
+      this.updateTest = installMicrophoneTest(this.overlay, this.microphone);
     }
     syncChoices(this.overlay.controls);
   }
-  private mediaInput(change: (id: string) => void): HTMLSelectElement {
-    const select = this.select('Exposed media input', []);
+  private mediaInput(label: string, adapter: CameraAdapter | MicrophoneAdapter): HTMLSelectElement {
+    this.mediaSources = null;
+    const select = this.overlay.select(label, []);
     select.hidden = true;
-    select.addEventListener('change', () => change(select.value));
+    select.addEventListener('change', () => {
+      this.requestMetrics();
+      void adapter.select(select.value);
+      syncChoices(this.overlay.controls);
+    });
     return select;
   }
   private updateMediaInputs(inputs: MediaInputs): void {
     const select = this.mediaSelect;
     if (!select) return;
-    const signature = inputs.inputs.map((d) => `${d.deviceId}:${d.label}`).join('|');
-    if (select.dataset.sources !== signature) {
-      select.dataset.sources = signature;
-      select.replaceChildren();
-      const option = document.createElement('option');
-      option.value = '';
-      option.textContent = 'Default input';
-      select.append(option);
-      inputs.inputs.forEach((device, i) => {
-        const o = document.createElement('option');
-        o.value = device.deviceId;
-        o.textContent = device.label || `Exposed input ${i + 1}`;
-        select.append(o);
-      });
-    }
+    const hidden = inputs.exposure !== 'exposed' || inputs.inputs.length < 2;
+    if (this.mediaSources !== inputs.inputs) {
+      this.mediaSources = inputs.inputs;
+      select.replaceChildren(new Option('System default', ''), ...inputs.inputs.map((device, i) =>
+        new Option(device.label || `Input ${i + 1}`, device.deviceId)));
+    } else if (select.value === inputs.selected && select.hidden === hidden) return;
     select.value = inputs.selected;
-    select.hidden = inputs.exposure !== 'exposed' || inputs.inputs.length < 2;
-  }
-  private select(label: string, values: readonly (string | { label: string; options: string[] })[]): HTMLSelectElement {
-    const select = document.createElement('select');
-    select.ariaLabel = label;
-    values.forEach((value) => {
-      if (typeof value === 'string') select.append(new Option(value, value));
-      else {
-        const group = document.createElement('optgroup');
-        group.label = value.label;
-        for (const item of value.options) group.append(new Option(item, item));
-        select.append(group);
-      }
-    });
-    this.overlay.controls.append(select);
-    designChoice(select);
-    return select;
+    select.hidden = hidden;
+    syncChoices(this.overlay.controls);
   }
   private focusSurface(): void {
     this.canvas.focus({ preventScroll: true });
   }
   private stopActive(): void {
-    this.guideKeys = false;
-    if (this.active) this[this.active].exit();
-    if (this.active === 'monitor') this.scene.resetMonitor();
+    this.keyboardTest = null;
+    this.mouseTest = null;
+    // Detach the active tester before its cleanup publishes a reset snapshot.
+    const previous = this.active;
+    this.active = null;
+    this.updateTest = null;
+    this.updateMonitor = null;
+    this.updateCamera = null;
+    if (previous) this[previous].exit();
+    if (previous === 'monitor') this.scene.resetMonitor();
     // Input-derived graphics are transient and disappear before camera departure.
     this.scene.audio(this.audio.snapshot(), 0);
     this.scene.microphone({ state: 'idle', amplitude: 0, waveform: new Float32Array(), settings: null });
     this.mediaSelect = null;
-    this.legendSelect = null;
-    this.controllerSelect = null;
-    this.hapticButton = null;
-    this.cameraStart = null;
-    this.microphoneStart = null;
-    this.audioStop = null;
-    this.fullscreenError = null;
-    this.active = null;
+    this.mediaSources = null;
+    this.speakerTest = null;
   }
   suspend(): void {
+    this.suspended = true;
+    this.pauseActive();
+  }
+  private pauseActive(): void {
     this.stopActive();
     this.presented = null;
     if (this.state) this.overlay.state({ mode: 'overview', revision: this.state.revision });
   }
   resume(): void {
+    this.suspended = false;
     if (this.state) this.setState(this.state);
   }
   preview(id: DeviceId): void {
@@ -370,15 +276,18 @@ export class DeviceInputManager {
     }
   }
   private visibility = (): void => {
-    if (document.hidden) this.suspend();
-    else this.resume();
+    if (this.suspended) return;
+    if (document.hidden) this.pauseActive();
+    else if (this.state) this.setState(this.state);
   };
   private blur = (): void => {
-    this.monitor.timing.reset();
+    this.camera.interruptCheck();
+    this.controller.run.interrupt();
+    this.monitor.resetTiming();
     this.mouse.timing.reset();
     this.audio.stopOutput();
   };
-  poll(now: number, deltaSeconds: number): void {
+  poll(now: number): void {
     if (!this.active) return;
     if (this.active === 'mouse') {
       if (this.mouse.prune(now) || this.pointerPending) {
@@ -386,179 +295,41 @@ export class DeviceInputManager {
         this.scene.pointer(this.mouse.snapshot());
       }
     } else if (this.active === 'monitor') {
-      if (deltaSeconds > 0.05) this.monitor.timing.reset();
-      else this.monitor.poll(now);
-    } else if (this.active === 'controller') this.controller.poll();
-    else if (this.active === 'audio') {
+      this.monitor.poll(now);
+    } else if (this.active === 'controller') {
+      const before = this.controller.run;
+      this.controller.poll(now);
+      if (before !== this.controller.run) this.lastMetrics = -Infinity;
+    } else if (this.active === 'audio') {
+      if (!this.audioPlaying || this.audio.check.current.phase !== 'idle') return;
       const value = this.audio.snapshot();
-      if (value.output) this.scene.audio(value, now);
-    } else if (this.active === 'microphone') this.microphone.poll();
+      if (value.output) {
+        this.scene.audio(value, now);
+        if ((value.channel === 'pan' || value.channel === 'scene') && now - this.lastMetrics >= 150) {
+          this.lastMetrics = now;
+          this.speakerTest?.updateCue(value);
+        }
+      }
+      return;
+    } else if (this.active === 'microphone' || this.active === 'camera') this[this.active].poll(now);
     if (now - this.lastMetrics < 150) return;
     this.lastMetrics = now;
-    this.metrics(now);
-    if (now - this.lastAnnouncement >= 800) {
-      this.lastAnnouncement = now;
-      if (this.active === 'keyboard') {
-        const value = this.keyboard.snapshot();
-        this.overlay.announce(`${value.tested.size} keys detected. ${value.held.size} keys held.`);
-      } else if (this.active === 'mouse') this.overlay.announce(mouseButtons(this.mouse.snapshot().buttons));
-      else if (this.active === 'controller') {
-        const value = this.controller.snapshot();
-        this.overlay.announce(
-          value
-            ? `Browser-exposed controller connected. ${value.pressed.filter(Boolean).length} buttons pressed.`
-            : this.controller.connection === 'disconnected'
-              ? 'Previously exposed controller disconnected.'
-              : 'Not yet detected.',
-        );
-      } else if (this.active === 'camera') this.overlay.announce(`Camera ${this.camera.snapshot().state}.`);
-      else if (this.active === 'audio') {
-        const value = this.audio.snapshot();
-        this.overlay.announce(value.cue || (value.output
-          ? `${this.sound.name}. ${value.channel === 'pan' ? 'Panning left to right and back' : value.channel + ' playback'}.`
-          : value.loading ? 'Loading sound.' : 'Output stopped.'));
-      } else if (this.active === 'microphone') this.overlay.announce(`Microphone ${this.microphone.snapshot().state}.`);
-    }
-  }
-  private metrics(now: number): void {
-    const output = this.overlay.metrics;
+    const changed = this.metricsPending;
+    this.metricsPending = false;
     if (this.active === 'keyboard') {
-      const value = this.keyboard.snapshot();
-      const held = [...value.held.keys()];
-      const duration = held.length ? Math.round(now - value.held.get(held.at(-1)!)!) : value.holdMs;
-      const count = KEY_LAYOUT.filter((key) => value.tested.has(key.code)).length;
-      this.overlay.coverage.value = count;
-      output.textContent = `${value.tested.size} detected · ${held.length} held \u00b7 ${count}/${KEY_LAYOUT.length} ANSI\n${held.join(' + ') || value.last || DEVICES.keyboard.prompt}${duration !== null ? ` · ${duration} ms` : ''}${value.repeatMs !== null ? `\n${Math.round(value.repeatMs)} ms repeat` : ''}`;
-      if (this.guideKeys) {
-        const next = KEY_LAYOUT.find((key) => !value.tested.has(key.code));
-        output.textContent += next ? '\nNext   ' + next.code : '\nAll illustrated keys detected';
-      }
-      this.overlay.setMessage('System shortcuts may be reserved by your browser or operating system.');
+      this.keyboardTest?.tick(now);
     } else if (this.active === 'mouse') {
-      const value = this.mouse.snapshot();
-      const timing = this.mouse.timing.estimate(now);
-      const units = ['px', 'lines', 'pages'][value.wheel.mode] ?? 'units';
-      const extras = value.extra?.map((b) => ` B${b.index} ${b.down ? 'down' : 'up'}`).join('') ?? '';
-      const clicks = value.clickMs !== null ? `   ${value.clickMs} ms between clicks` : '';
-      output.textContent = `Wheel X ${value.wheel.x}  Y ${value.wheel.y} ${units}${extras}${clicks}\n${timing ? 'Browser events  ' + timing.hz + ' Hz' : 'Move to sample browser events'}`;
-      output.ariaLabel = `${mouseButtons(value.buttons)}. Wheel horizontal ${value.wheel.x}, vertical ${value.wheel.y} ${units}. ${timing ? `Estimated browser-observed event rate ${timing.hz} hertz.` : 'Move the mouse to estimate browser-observed event rate.'}`;
-      this.overlay.setMessage('Event frequency is a browser estimate.');
+      this.mouseTest?.update(now, changed);
     } else if (this.active === 'monitor') {
-      const timing = this.monitor.timing.estimate(now);
-      const pattern = this.monitor.snapshot().mode.replaceAll('-', ' ');
-      output.textContent =
-        pattern.toUpperCase() +
-        '  /  ' +
-        (timing ? `≈ ${timing.hz} Hz · ${timing.ms} ms` : 'Sampling repaint cadence…');
-      output.ariaLabel = timing
-        ? `Estimated browser repaint cadence ${timing.hz} hertz, median frame interval ${timing.ms} milliseconds.`
-        : 'Sampling browser repaint cadence.';
-      this.overlay.setMessage(
-        this.fullscreenError ?? 'Browser repaint estimate. Pixel patterns depend on zoom and display scaling.',
-        !!this.fullscreenError,
-      );
-    } else if (this.active === 'camera') {
-      const value = this.camera.snapshot();
-      const settings = value.settings;
-      output.textContent = settings
-        ? [
-            settings.width && settings.height ? `${settings.width} × ${settings.height}` : '',
-            settings.frameRate ? `${Math.round(settings.frameRate * 10) / 10} fps reported` : '',
-            settings.aspectRatio ? `${settings.aspectRatio.toFixed(2)} aspect` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : DEVICES.camera.prompt;
-      this.overlay.setMessage(
-        captureText(value.state, 'Preview stays on this device. Select Start camera to allow access.'),
-        !['idle', 'requesting', 'live'].includes(value.state),
-      );
-      this.updateMediaInputs(this.camera.inputs);
-      if (this.cameraStart) this.cameraStart.disabled = value.state === 'requesting' || value.state === 'live';
-      if (this.cameraStop) this.cameraStop.disabled = value.state !== 'requesting' && value.state !== 'live';
-    } else if (this.active === 'controller') {
-      const value = this.controller.snapshot();
-      const pads = this.controller.available();
-      if (this.controllerSelect) {
-        const signature = pads.map((pad) => `${pad.index}:${pad.id}`).join('|');
-        if (this.controllerSelect.dataset.pads !== signature) {
-          this.controllerSelect.dataset.pads = signature;
-          this.controllerSelect.replaceChildren();
-          pads.forEach((pad) => {
-            const option = document.createElement('option');
-            option.value = String(pad.index);
-            option.textContent = pad.id;
-            this.controllerSelect!.append(option);
-          });
-        }
-        if (value) this.controllerSelect.value = String(value.index);
-        this.controllerSelect.hidden = pads.length < 2;
-      }
-      if (this.hapticButton) this.hapticButton.hidden = !value?.haptics;
-      output.textContent = value
-        ? `${value.buttons.length} buttons · ${value.axes.length} axes${
-            value.standard
-              ? `
-${value.axes
-  .slice(0, 4)
-  .map((axis, i) => `A${i} ${axis.toFixed(3)}`)
-  .join('  ')}
-${
-  value.buttons
-    .slice(0, 17)
-    .map((button, i) => (button > 0 ? `B${i} ${button.toFixed(2)}` : ''))
-    .filter(Boolean)
-    .join('  ') || '—'
-}${
-                  value.axes.length >= 4
-                    ? `
-stick offset ${Math.hypot(value.axes[0]!, value.axes[1]!).toFixed(3)} / ${Math.hypot(value.axes[2]!, value.axes[3]!).toFixed(3)}`
-                    : ''
-                }`
-              : ''
-          }`
-        : DEVICES.controller.prompt;
-      if (!value && this.controller.connection === 'disconnected')
-        output.textContent = 'Previously exposed controller disconnected';
-      this.overlay.setMessage(
-        this.controller.error
-          ? ERROR_TEXT[this.controller.error]
-          : !value
-            ? 'Connect a controller and press a button to make it visible to the browser.'
-            : !value.standard
-              ? 'Generic indexed mapping. Physical button locations are unknown.'
-              : '',
-        !!this.controller.error || (!!value && !value.standard),
-      );
-    } else if (this.active === 'audio') {
-      const value = this.audio.snapshot();
-      const label = {
-        left: 'Left · Playing', right: 'Right · Playing', both: 'Both · Playing',
-        pan: value.returning ? 'Right → Left' : 'Left → Right', scene: value.cue || 'Playing scene',
-      };
-      output.textContent = value.loading ? 'Loading sound…'
-        : value.output ? label[value.channel]
-        : 'speakerChannel' in this.scene ? 'Tap a speaker' : DEVICES.audio.prompt;
-      const hint = this.audio.volume === 0 ? 'Muted. Raise the test volume to hear playback.'
-        : value.output && value.channel === 'pan' && 'speakerChannel' in this.scene ? 'The louder side lights up in blue.'
-        : value.output && value.channel !== 'scene' && 'url' in this.sound ? 'Each side plays the same 3-second clip.'
-        : 'hint' in this.sound ? this.sound.hint : 'Listen for a steady tone at the same pitch on each side.';
-      this.overlay.setMessage(value.error === 'clip' ? 'Sound unavailable. Try again or choose a tone.'
-        : value.error ? ERROR_TEXT[value.error] : hint, true);
-    } else if (this.active === 'microphone') {
-      const value = this.microphone.snapshot();
-      this.updateMediaInputs(this.microphone.inputs);
-      this.overlay.microphoneLevel(value.state === 'live' ? value.amplitude : 0);
-      output.textContent =
-        value.state === 'live' ? `${value.amplitude.toFixed(3)} RMS · digital amplitude` : DEVICES.microphone.prompt;
-      this.overlay.setMessage(
-        captureText(value.state, 'Access not requested. Start to allow local input; no monitoring or recording.'),
-        !['idle', 'requesting', 'live'].includes(value.state),
-      );
-      if (this.microphoneStart) this.microphoneStart.disabled = value.state === 'requesting' || value.state === 'live';
-      if (this.microphoneStop) this.microphoneStop.disabled = value.state !== 'requesting' && value.state !== 'live';
+      // Timing aggregates can change even when the pattern needs no repaint.
+      this.updateMonitor?.();
+    } else if (this.active === 'camera' || this.active === 'microphone') {
+      if (!changed) return;
+      this.updateMediaInputs(this[this.active].inputs);
+      if (this.active === 'microphone') this.updateTest?.(now, changed);
+    } else {
+      this.updateTest?.(now, changed);
     }
-    syncChoices(this.overlay.controls);
   }
   dispose(): void {
     this.stopActive();
@@ -567,12 +338,8 @@ stick offset ${Math.hypot(value.axes[0]!, value.axes[1]!).toFixed(3)} / ${Math.h
     this.microphone.exit();
     this.stopSubscriptions.forEach((stop) => stop());
     document.removeEventListener('visibilitychange', this.visibility);
+    this.canvas.removeEventListener('focus', this.keyboardFocus);
+    this.canvas.removeEventListener('blur', this.keyboardFocus);
     window.removeEventListener('blur', this.blur);
   }
-}
-
-export function mouseButtons(mask: number): string {
-  return ['Left', 'Right', 'Middle', 'Back', 'Forward']
-    .map((name, i) => `${name} ${mask & (1 << i) ? 'down' : 'up'}`)
-    .join(' · ');
 }

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import type { DeviceId } from '../app/state';
 import type { CameraPose } from './CameraRig';
 
@@ -13,6 +13,7 @@ interface FocusProfile {
 
 // The two lateral scopes require the full width of a landscape test area.
 export const CONTROLLER_WIDE_ASPECT = 1.5;
+const CONTROLLER_FRAME_HEIGHT = 180;
 
 // One profile per physical tester, including room for its diagnostic graphics.
 export const FOCUS: Record<DeviceId, FocusProfile> = {
@@ -25,8 +26,9 @@ export const FOCUS: Record<DeviceId, FocusProfile> = {
   microphone: { duration: .42, offset: [10, -34, 14], minAspect: 1.3, wideX: 3 },
 };
 
-export function focusPose(id: DeviceId, target: Vector3, aspect: number): CameraPose {
+export function focusPose(id: DeviceId, target: Vector3, aspect: number, frameHeight: number): CameraPose {
   const profile = FOCUS[id];
+  const fov = profile.fov ?? 30;
   const offset = new Vector3(...profile.offset);
   if (aspect < profile.minAspect) offset.multiplyScalar(profile.minAspect / Math.max(.3, aspect));
   const framing = target.clone();
@@ -35,8 +37,12 @@ export function focusPose(id: DeviceId, target: Vector3, aspect: number): Camera
     // In portrait the two stick scopes sit between the handles.
     offset.multiplyScalar(1.14);
     framing.y -= .78;
+  } else if (id === 'controller' && frameHeight < CONTROLLER_FRAME_HEIGHT) {
+    // Keep the controller below the fixed-size shoulder diagram in short landscape views.
+    const halfHeight = offset.length() * Math.tan(MathUtils.degToRad(fov / 2));
+    framing.y += halfHeight * (CONTROLLER_FRAME_HEIGHT / frameHeight - 1);
   }
   if (narrow) framing.z += profile.narrowZ ?? 0;
   else framing.x += profile.wideX ?? 0;
-  return { position: framing.clone().add(offset), target: framing, fov: profile.fov ?? 30, roll: 0 };
+  return { position: framing.clone().add(offset), target: framing, fov, roll: 0 };
 }

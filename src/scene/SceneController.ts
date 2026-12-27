@@ -13,6 +13,7 @@ import { CONTROLLER_WIDE_ASPECT, FOCUS, focusPose } from './focus';
 import { createWorkbench } from './workbench';
 import { createKeyboardKeys } from './devices/keyboard';
 import type { KeyboardSnapshot } from '../input/KeyboardAdapter';
+import type { KeyProfile } from '../input/keyboardCoverage';
 import type { PointerSnapshot } from '../input/PointerAdapter';
 import { GraphicLines } from './lines';
 import type { CameraSnapshot } from '../input/CameraAdapter';
@@ -20,7 +21,7 @@ import type { GamepadSnapshot } from '../input/GamepadAdapter';
 import type { AudioSnapshot } from '../input/AudioAdapter';
 import type { MicrophoneSnapshot } from '../input/MicrophoneAdapter';
 import { createControllerLegends } from './devices/controllerLegends';
-import type { LegendStyle } from './devices/controllerLegends';
+import type { LegendStyle } from '../app/controllerLegends';
 import { createSceneDebug, NO_DEBUG, readDebugOptions } from './debug';
 
 export class SceneController {
@@ -46,26 +47,30 @@ export class SceneController {
   private readonly direction = new GraphicLines('detail');
   private readonly measurementField: MeasurementField;
   private readonly hiddenDevices = new Set<DeviceId>();
-  private trailSignature = '';
+  private readonly trailPoints: Vector3[] = [];
+  private readonly trailPlane = new Plane(new Vector3(0, 0, 1), -0.035);
+  private readonly pointerNdc = new Vector2();
+  private lastTrail: PointerSnapshot['trail'] = [];
   private pointerAge = .65;
-  private pointerTime: number | null = null;
   private wheelObservedAngle = 0;
   private wheelTargetAngle = 0;
   private dispatch: ((action: SceneAction) => void) | null = null;
   private screenTexture: CanvasTexture | null = null;
+  private readonly screenSize = new Vector2();
   private readonly legends: ReturnType<typeof createControllerLegends>;
   private readonly detailBounds = new Map<DeviceId, Box3>();
   private readonly detailStrength = new Map<DeviceId, number>();
   private readonly waveform = new GraphicLines('detail');
+  private readonly wavePoints = Array.from({ length: 64 }, () => new Vector3());
   private readonly speakers: ReturnType<typeof createSpeakerFeedback>[];
   private readonly fades = new Map<DeviceId, DeviceFade>();
   private hovered: DeviceId | null = null;
   private frameMs = 0;
 
-  constructor(canvas: HTMLCanvasElement, reducedMotion: boolean) {
+  constructor(canvas: HTMLCanvasElement, reducedMotion: boolean, context: WebGL2RenderingContext) {
     this.reducedMotion = reducedMotion;
     this.renderer = new WebGLRenderer({
-      canvas, antialias: true, alpha: false, powerPreference: 'default',
+      canvas, context,
     });
     const inspection = this.debugOptions.flat || this.debugOptions.silhouette;
     this.materials = createMaterials(inspection);
@@ -194,6 +199,12 @@ export class SceneController {
   setReducedMotion(reduced: boolean, dispatch: (action: SceneAction) => void): void {
     if (reduced === this.reducedMotion) return;
     this.reducedMotion = reduced;
+    if (reduced) {
+      this.lastTrail = [];
+      this.pointerAge = .65;
+      this.trail.setPath([]);
+      this.direction.setPoints([]);
+    }
     if (this.state) this.applyState(this.state, dispatch);
   }
 
@@ -258,7 +269,7 @@ export class SceneController {
   telemetry(activeAdapter: DeviceId | null): string {
     const pose = this.cameraRig.snapshot();
     const visual = this.state?.mode === 'focus' ? this.workstation.visuals.get(this.state.device) : null;
-    return `${this.state?.mode === 'focus' ? `${this.state.device}:${this.state.phase}` : 'overview'} · ${this.motion.name ?? 'idle'} ${this.motion.progress.toFixed(2)}\n${this.frameMs.toFixed(1)} ms · ${this.frameMs > 0 ? Math.round(1000 / this.frameMs) : 0} observed fps · ${this.renderer.info.render.calls} draws · ${this.renderer.info.render.triangles} triangles\nadapter ${activeAdapter ?? 'none'} · local ${visual ? `${visual.position.z.toFixed(2)} Z / ${MathUtils.radToDeg(visual.rotation.z).toFixed(2)}° yaw` : 'rest'}\ncamera ${pose.position.toArray().map((n) => n.toFixed(1)).join(',')} → ${pose.target.toArray().map((n) => n.toFixed(1)).join(',')} · ${pose.fov.toFixed(1)}°`;
+    return `${this.state?.mode === 'focus' ? `${this.state.device} ${this.state.phase}` : 'overview'}   ${this.motion.name ?? 'idle'} ${this.motion.progress.toFixed(2)}\n${this.frameMs.toFixed(1)} ms   ${this.frameMs > 0 ? Math.round(1000 / this.frameMs) : 0} observed fps   ${this.renderer.info.render.calls} draws   ${this.renderer.info.render.triangles} triangles\nadapter ${activeAdapter ?? 'none'}   local ${visual ? `${visual.position.z.toFixed(2)} Z   ${MathUtils.radToDeg(visual.rotation.z).toFixed(2)}° yaw` : 'rest'}\ncamera ${pose.position.toArray().map((n) => n.toFixed(1)).join(',')} → ${pose.target.toArray().map((n) => n.toFixed(1)).join(',')}   FOV ${pose.fov.toFixed(1)}°`;
   }
 
   preview(id: DeviceId, progress: number): void {
@@ -278,9 +289,11 @@ export class SceneController {
 
   private registerPoses(): void {
     this.worldRoot.updateMatrixWorld(true);
+    const { aspect, view } = this.cameraRig.camera;
+    const frameHeight = view?.enabled ? view.fullHeight : this.height;
     for (const [id, root] of this.deviceRoots) {
       const target = root.getObjectByName('cameraFocus')!.getWorldPosition(new Vector3());
-      this.cameraRig.registerFocusPose(id, focusPose(id, target, this.cameraRig.camera.aspect));
+      this.cameraRig.registerFocusPose(id, focusPose(id, target, aspect, frameHeight));
     }
   }
 
@@ -300,7 +313,9 @@ export class SceneController {
     return this.raycaster.intersectObjects(this.workstation.hitTargets.filter(mesh => !this.hiddenDevices.has(mesh.userData.device)), false)[0]?.object.userData.device ?? null;
   }
 
-  keyboard(snapshot: KeyboardSnapshot, guide = false): void { this.keys.update(snapshot, guide); this.invalidate(); }
+  keyboard(snapshot: KeyboardSnapshot, nextCode: string | null = null, profile: KeyProfile = 'Full size'): void {
+    if (this.keys.update(snapshot, nextCode, profile)) this.invalidate();
+  }
 
   pointer(snapshot: PointerSnapshot): void {
     const mouse = this.fades.get('mouse')!;
@@ -316,19 +331,22 @@ export class SceneController {
     this.workstation.mouseWheel.position.z=3.45-(snapshot.buttons&4?.08:0);
     const wheelMesh = this.workstation.mouseWheel.children.find((child) => child instanceof Mesh) as Mesh | undefined;
     if (wheelMesh) wheelMesh.material = mouse.finish(snapshot.buttons & 4 ? this.materials.accent : this.materials.secondary);
-    const points: Vector3[] = [];
-    const plane = new Plane(new Vector3(0, 0, 1), -0.035);
-    const ndc = new Vector2();
-    if (!this.reducedMotion) for (const sample of snapshot.trail) {
-      this.raycaster.setFromCamera(ndc.set(sample.x / this.width * 2 - 1, 1 - sample.y / this.height * 2), this.cameraRig.camera);
-      const point = this.raycaster.ray.intersectPlane(plane, new Vector3());
-      if (point) points.push(point);
-    }
-    const signature = snapshot.trail.map((point) => point.time).join(',');
-    const latestTime = snapshot.trail.at(-1)?.time ?? null;
-    if (latestTime !== this.pointerTime) { this.pointerTime = latestTime; if (latestTime !== null) this.pointerAge = 0; }
-    if (signature !== this.trailSignature) {
-      this.trailSignature = signature; this.trail.setPoints(points.flatMap((point, i) => i === 0 ? [] : [points[i - 1]!, point]));
+    // The adapter appends and prunes immutable samples. Buttons can change independently.
+    const { trail } = snapshot;
+    const latest = trail.at(-1);
+    if (!this.reducedMotion && (latest !== this.lastTrail.at(-1) || trail[0] !== this.lastTrail[0])) {
+      if (latest && latest !== this.lastTrail.at(-1)) this.pointerAge = 0;
+      this.lastTrail = trail;
+      const points = this.trailPoints;
+      let count = 0;
+      for (const sample of trail) {
+        this.pointerNdc.set(sample.x / this.width * 2 - 1, 1 - sample.y / this.height * 2);
+        this.raycaster.setFromCamera(this.pointerNdc, this.cameraRig.camera);
+        const target = points[count] ??= new Vector3();
+        if (this.raycaster.ray.intersectPlane(this.trailPlane, target)) count++;
+      }
+      points.length = count;
+      this.trail.setPath(points);
       const last = points.at(-1), previous = points.at(-2);
       const arrow: Vector3[] = [];
       if (last && previous && last.distanceTo(previous) > .01) {
@@ -345,12 +363,19 @@ export class SceneController {
   monitor(canvas: HTMLCanvasElement): void {
     if (this.debugOptions.flat || this.debugOptions.silhouette) return;
     this.workstation.screenIdentity.visible = false;
-    if (this.screenTexture?.image !== canvas) {
-      this.screenTexture?.dispose(); this.screenTexture = new CanvasTexture(canvas); this.screenTexture.colorSpace = SRGBColorSpace;
+    // Canvas identity survives rotation and fullscreen, but GPU storage has a fixed size.
+    if (this.screenTexture?.image !== canvas || this.screenSize.x !== canvas.width || this.screenSize.y !== canvas.height) {
+      this.screenTexture?.dispose();
+      this.screenSize.set(canvas.width, canvas.height);
+      this.screenTexture = new CanvasTexture(canvas);
+      this.screenTexture.colorSpace = SRGBColorSpace;
+      this.screenTexture.minFilter = this.screenTexture.magFilter = NearestFilter;
+      this.screenTexture.generateMipmaps = false;
     }
     if (this.workstation.screen.material.map !== this.screenTexture) { this.workstation.screen.material.map = this.screenTexture; this.workstation.screen.material.needsUpdate = true; }
     this.workstation.screen.material.color.set(0xffffff);
-    this.screenTexture.minFilter = NearestFilter; this.screenTexture.magFilter = NearestFilter; this.screenTexture.generateMipmaps = false; this.screenTexture.needsUpdate = true; this.invalidate();
+    this.screenTexture.needsUpdate = true;
+    this.invalidate();
   }
 
   resetMonitor(): void {
@@ -433,10 +458,21 @@ export class SceneController {
 
   microphone(snapshot: MicrophoneSnapshot): void {
     this.workstation.micLight.mesh.material = this.fades.get('microphone')!.finish(snapshot.state === 'live' ? this.materials.accent : this.materials.ink);
-    const points: Vector3[] = [];
-    if (snapshot.state === 'live') for (let i = 0; i < 64; i++) points.push(this.workstation.micEffect.localToWorld(new Vector3(i / 63 * 21, 0, (snapshot.waveform[Math.floor(i / 64 * snapshot.waveform.length)] ?? 0) * 6)));
-    else if (!['idle', 'requesting'].includes(snapshot.state)) points.push(this.workstation.micEffect.localToWorld(new Vector3(0, 0, -1)), this.workstation.micEffect.localToWorld(new Vector3(2, 0, 1)));
-    this.waveform.setPoints(points.flatMap((point, i) => i === 0 ? [] : [points[i - 1]!, point])); this.invalidate();
+    const effect = this.workstation.micEffect;
+    if (snapshot.state === 'live') {
+      effect.updateWorldMatrix(true, false);
+      const count = this.wavePoints.length;
+      for (let i = 0; i < count; i++) {
+        const sample = snapshot.waveform[Math.floor(i * snapshot.waveform.length / count)] ?? 0;
+        this.wavePoints[i]!.set(i / (count - 1) * 21, 0, sample * 6).applyMatrix4(effect.matrixWorld);
+      }
+      this.waveform.setPath(this.wavePoints);
+    } else if (snapshot.state === 'idle' || snapshot.state === 'requesting') {
+      this.waveform.setPoints([]);
+    } else {
+      this.waveform.setPoints([effect.localToWorld(new Vector3(0, 0, -1)), effect.localToWorld(new Vector3(2, 0, 1))]);
+    }
+    this.invalidate();
   }
 
   anchor(id: DeviceId): { x: number; y: number; visible: boolean } {

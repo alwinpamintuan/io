@@ -31,7 +31,16 @@ export class GraphicLines {
   }
 
   setPoints(points: readonly Vector3[]): void {
-    const segments = Math.floor(points.length / 2);
+    this.writeSegments(points, 2);
+  }
+
+  /** Consecutive points share an endpoint. Write it directly into the GPU buffer. */
+  setPath(points: readonly Vector3[]): void {
+    this.writeSegments(points, 1);
+  }
+
+  private writeSegments(points: readonly Vector3[], stride: 1 | 2): void {
+    const segments = stride === 1 ? Math.max(0, points.length - 1) : Math.floor(points.length / 2);
     this.object.visible = segments > 0;
     if (!segments) { this.geometry.instanceCount = 0; return; }
     if (segments > this.capacity) {
@@ -41,8 +50,9 @@ export class GraphicLines {
       this.geometry.setPositions(new Float32Array(this.capacity * 6)); this.object.geometry = this.geometry;
     }
     const data = (this.geometry.getAttribute('instanceStart') as InterleavedBufferAttribute).data;
-    for (let i = 0; i < segments * 2; i++) {
-      const point = points[i]!; data.array[i * 3] = point.x; data.array[i * 3 + 1] = point.y; data.array[i * 3 + 2] = point.z;
+    for (let i = 0; i < segments; i++) {
+      points[i * stride]!.toArray(data.array, i * 6);
+      points[i * stride + 1]!.toArray(data.array, i * 6 + 3);
     }
     data.needsUpdate = true; this.geometry.instanceCount = segments;
     this.geometry.computeBoundingBox(); this.geometry.computeBoundingSphere();
